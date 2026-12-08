@@ -164,3 +164,12 @@ __pycache__
 .zip
 *.zip
 
+
+# PyTorch / CoreML ML Training artifacts
+ml_training/.venv/
+ml_training/__pycache__/
+ml_training/runs/
+ml_training/yolo_dfu_data/
+ml_training/dfu_dataset_manifest.json
+*.pt
+*.pth

@@ -1,178 +1,60 @@
 # PediLens - iOS Application
 
-## Project Setup Status
-
-This directory contains the initial project structure for PediLens, a native iOS application for documenting and tracking diabetic foot ulcer healing progression.
-
-### What Has Been Created
-
-#### 1. **Core Data Model** (`Models/PediLens.xcdatamodeld/`)
-Complete Core Data model with all required entities:
-- **User**: Stores user role (doctor/patient) and iCloud sync preferences
-- **Patient**: Patient information (name, ID, date of birth, notes)
-- **WoundRecord**: Wound documentation (location, status, assessment dates)
-- **CaptureSession**: Individual photo capture sessions with metadata
-- **Photo**: Photo storage references and thumbnails
-- **Measurement**: Wound measurements (dimensions, area, volume, depth)
-- **Note**: Text notes and observations for capture sessions
-
-#### 2. **Persistence Controller** (`Models/PersistenceController.swift`)
-- Configured `NSPersistentCloudKitContainer` for CloudKit synchronization
-- Enabled persistent history tracking for sync
-- Set up merge policies for conflict resolution
-- Configured CloudKit container identifier: `iCloud.com.pedilens.app`
-- Includes preview instance for SwiftUI previews
-
-#### 3. **File Storage Manager** (`Storage/FileStorageManager.swift`)
-Complete file storage system with:
-- Photo storage in HEIC format with Data Protection API
-- Thumbnail generation (300x300)
-- Live Photo video component storage
-- Depth data storage
-- Storage usage tracking
-- Directory structure:
-  - `Documents/PediLens/Photos/{sessionID}/`
-  - `Documents/PediLens/Exports/`
-
-#### 4. **App Structure**
-- `PediLensApp.swift`: Main app entry point with Core Data environment
-- `Views/ContentView.swift`: Initial placeholder view
-- `Resources/Assets.xcassets`: Asset catalog with AppIcon and AccentColor
-
-#### 5. **Configuration Files**
-- **PediLens.entitlements**: iCloud and CloudKit capabilities configured
-  - CloudKit container: `iCloud.com.pedilens.app`
-  - iCloud services enabled
-  - App groups configured
-- **Info.plist**: Privacy permissions and app metadata
-  - Camera usage description
-  - Location usage description
-  - Photo library usage description
-  - Minimum iOS version: 16.0
-
-### Next Steps to Complete Project Setup
-
-Since Xcode project files (`.pbxproj`) are complex binary-like files that are best created by Xcode itself, you should:
-
-#### Option 1: Create Project in Xcode (Recommended)
-
-1. **Open Xcode** and create a new project:
-   - Choose "App" template
-   - Product Name: `PediLens`
-   - Interface: SwiftUI
-   - Language: Swift
-   - Storage: Core Data
-   - Include CloudKit
-   - Bundle Identifier: `com.pedilens.app`
-   - Minimum iOS: 16.0
-
-2. **Replace the generated files** with the ones in this directory:
-   - Copy `Models/PersistenceController.swift` → Replace Xcode's version
-   - Copy `Models/PediLens.xcdatamodeld/` → Replace Xcode's data model
-   - Copy `Storage/FileStorageManager.swift` → Add to project
-   - Copy `Views/ContentView.swift` → Replace Xcode's version
-   - Copy `PediLensApp.swift` → Replace Xcode's version
-   - Copy `PediLens.entitlements` → Replace Xcode's version
-   - Copy `Info.plist` → Merge with Xcode's version
-
-3. **Configure iCloud Capability**:
-   - Select project in navigator
-   - Select target → Signing & Capabilities
-   - Add "iCloud" capability
-   - Enable "CloudKit"
-   - Set container: `iCloud.com.pedilens.app`
-
-4. **Verify Build Settings**:
-   - Deployment Target: iOS 16.0
-   - Swift Language Version: Swift 5
-   - Code Signing: Automatic
-
-#### Option 2: Use Existing Files
-
-If you prefer to work with the existing structure:
-
-1. The Core Data model, PersistenceController, and FileStorageManager are complete and ready to use
-2. You can import these files into any new Xcode project
-3. Make sure to configure the entitlements and Info.plist as shown
-
-### Requirements Satisfied
-
-This setup satisfies the following requirements from Task 1:
-
-✅ Core Data model with all entities (User, Patient, WoundRecord, CaptureSession, Photo, Measurement, Note)  
-✅ NSPersistentCloudKitContainer configured for CloudKit sync  
-✅ Persistent history tracking enabled  
-✅ CloudKit container identifier set: `iCloud.com.pedilens.app`  
-✅ iCloud capability configured in entitlements  
-✅ File storage directory structure (Photos/, Exports/)  
-✅ Minimum iOS version set to 16.0  
-✅ Data Protection API enabled for file encryption  
-
-### Architecture Overview
-
-```
-PediLens/
-├── PediLens/
-│   ├── PediLensApp.swift          # App entry point
-│   ├── PediLens.entitlements      # iCloud/CloudKit capabilities
-│   ├── Info.plist                 # App configuration
-│   ├── Views/
-│   │   └── ContentView.swift      # Main view
-│   ├── Models/
-│   │   ├── PersistenceController.swift
-│   │   └── PediLens.xcdatamodeld/ # Core Data model
-│   ├── Storage/
-│   │   └── FileStorageManager.swift
-│   └── Resources/
-│       └── Assets.xcassets/
-└── README.md                      # This file
-```
-
-### Core Data Entity Relationships
-
-```
-User (1) ──→ (N) Patient
-Patient (1) ──→ (N) WoundRecord
-WoundRecord (1) ──→ (N) CaptureSession
-CaptureSession (1) ──→ (1) Measurement
-CaptureSession (1) ──→ (N) Note
-```
-
-### CloudKit Sync Configuration
-
-- **Container**: `iCloud.com.pedilens.app`
-- **Sync Mode**: Automatic via NSPersistentCloudKitContainer
-- **Conflict Resolution**: Property-level merge (newer wins)
-- **History Tracking**: Enabled for change detection
-- **Remote Notifications**: Enabled for push updates
-
-### File Storage Structure
-
-```
-Documents/PediLens/
-├── Photos/
-│   └── {sessionID}/
-│       ├── photo.heic          # Full resolution
-│       ├── thumbnail.jpg       # 300x300 preview
-│       ├── live_video.mov      # Live Photo video
-│       └── depth.dat           # Depth map data
-└── Exports/
-    └── {exportID}/
-        ├── report.pdf
-        └── images/
-```
-
-### Security Features Implemented
-
-- **File Protection**: `.complete` for sensitive files
-- **CloudKit**: End-to-end encryption via Apple's infrastructure
-- **Keychain**: Ready for encryption key storage (to be implemented in Task 2)
-- **Data Protection API**: Enabled on all file operations
-
-### Next Task
-
-After completing the Xcode project setup, proceed to **Task 2: Implement security and encryption layer**.
+PediLens is a native, offline-first iOS application (iOS 16+) for documenting, segmenting, calibrating, and longitudinally tracking diabetic foot ulcer (DFU) healing progression.
 
 ---
 
-**Note**: This project requires an Apple Developer account with iCloud/CloudKit capabilities enabled for full functionality.
+## Architecture Overview
+
+```text
+PediLens/
+├── PediLensApp.swift                        # App entry point & Core Data environment
+├── PediLens.entitlements                    # iCloud/CloudKit & Data Protection capabilities
+├── Info.plist                               # Camera, Location, Photo Library permissions
+├── Managers/                                # Capture, Patient, Wound, Measurement, Security, Sync
+├── Models/                                  # Core Data entities, WoundBoundary, AnnotatedWound
+├── Services/
+│   ├── CoreMLWoundDetectionService.swift    # 2-stage CoreML DFU detector + crop segmenter
+│   ├── WoundDetectionService.swift          # Detection protocol & boundary refinement
+│   ├── ScaleDetectionService.swift          # Automatic scale/ruler calibration
+│   └── ARMeasurementManager.swift           # LiDAR/depth measurement estimation
+├── Storage/
+│   └── FileStorageManager.swift             # Encrypted HEIC, depth, thumbnail storage
+├── Views/                                   # SwiftUI screens, capture & annotation editors
+└── Resources/
+    ├── WoundDetector.mlpackage              # Stage-1 DFU ROI detector (512×512, FP16)
+    ├── WoundSegmentation.mlpackage          # Stage-2 U-Net++ boundary tracer (384×384, FP16)
+    └── Assets.xcassets/
+```
+
+---
+
+## On-Device Two-Stage DFU Detection & Boundary Tracing
+
+[`CoreMLWoundDetectionService.swift`](./Services/CoreMLWoundDetectionService.swift) executes a fully offline, Apple Neural Engine (ANE) accelerated two-stage pipeline:
+
+1. **Stage 1 — DFU & Wound ROI Detection (`WoundDetector.mlpackage`, `26.48 MB`):**
+   - `resnet18d` (**Apache-2.0**, `timm`) + PAFPN + YOLOX-style anchor-free decoupled head (**Apache-2.0** architectural design).
+   - Evaluates the full `512×512` frame, applies confidence filtering (`>= 0.35`) and Non-Maximum Suppression (`IoU <= 0.45`), and suppresses non-wound backgrounds (`noContoursFound` if no ulcer ROI is detected).
+2. **Stage 2 — Pixel-Accurate Boundary Tracing (`WoundSegmentation.mlpackage`, `19.07 MB`):**
+   - `UnetPlusPlus` (**MIT**, `segmentation-models-pytorch`) with an `efficientnet-b2` encoder (**Apache-2.0**).
+   - Runs **only inside `2.8×` padded square crops** around each Stage-1 ROI (`384×384`), achieving `0.8790` Dice on held-out `fusc` DFU crops (`+10.2` points over full-frame inference), then extracts crack-walked polygons simplified via Douglas-Peucker.
+3. **Graceful Fallbacks:**
+   - Single-model coarse+refine fallback if only `WoundSegmentation.mlmodelc` is bundled; heuristic CV fallback only if no CoreML models are present.
+
+---
+
+## Dataset & Open-Source Attribution
+
+The bundled CoreML models were trained locally on **2,208** wound image/mask pairs from:
+- **Wound Segmentation Images** (`leoscode`, Kaggle: https://www.kaggle.com/datasets/leoscode/wound-segmentation-images), comprising **FUSeg** (`fusc_*`, 658 DFU pairs — Wang et al., UW–Milwaukee / AZH), **Medetec Wound Database** (`medetec_*`, 374 pairs), and **WSNet** (`wsnet_*`, 1,176 pairs).
+
+All model architectures and training libraries use permissive licenses (`MIT`, `Apache-2.0`, `BSD-3-Clause`). See [`../ml_training/DATASET_ATTRIBUTION.md`](../ml_training/DATASET_ATTRIBUTION.md) and [`../ml_training/README.md`](../ml_training/README.md) for full citations, training instructions, and benchmark tables.
+
+---
+
+## Core Data, Storage & Privacy
+
+- **Core Data + CloudKit (`NSPersistentCloudKitContainer`):** Container `iCloud.com.pedilens.app` with persistent history tracking and conflict resolution (`Models/PersistenceController.swift`).
+- **Encrypted File Storage (`Storage/FileStorageManager.swift`):** HEIC capture storage, 300×300 thumbnails, Live Photo video, and depth maps protected via iOS Data Protection (`.complete`) and Keychain-managed keys (`Managers/SecurityManager.swift`).
+- **Offline Privacy Guarantee:** All ML inference runs strictly on-device with zero third-party network transmission.
