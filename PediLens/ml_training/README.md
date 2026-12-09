@@ -1,349 +1,193 @@
-# Wound Detection ML Training
+# Wound & DFU Detection ML Training (Two-Stage Pipeline)
 
-This directory contains everything needed to train a CoreML model for wound boundary detection.
-
-## 📊 Default Dataset
-
-The recommended training dataset is:
-
-**Wound Segmentation Images** by leoscode on Kaggle
-- **Source:** https://www.kaggle.com/datasets/leoscode/wound-segmentation-images
-- **Size:** 2,760 wound images with segmentation masks (697 MB)
-- **License:** Check Kaggle dataset page for current license terms
-- **Citation:** If you use this dataset, please acknowledge the original creator on Kaggle
-
-This dataset is downloaded automatically when you run `./download_recommended.sh`.
-
-### Dataset Acknowledgment
-
-If you publish research or deploy models trained on this dataset, please:
-1. Cite the original dataset creator (leoscode on Kaggle)
-2. Include a link to the dataset: https://www.kaggle.com/datasets/leoscode/wound-segmentation-images
-3. Review and comply with the dataset's license terms on Kaggle
+This directory contains the local PyTorch + CoreML training pipeline for PediLens's **two-stage diabetic foot ulcer (DFU) detection and pixel-accurate boundary tracing** models.
 
 ---
 
-## 🚀 Recommended: Google Colab (No Installation!)
+## Architecture Overview
 
-**Start here:** `QUICK_START_COLAB.md`
+PediLens uses two on-device CoreML models. All **code, architectures and pretrained backbones** are under permissive licenses (MIT / Apache-2.0 / BSD-3-Clause, no AGPL). The **trained weights** also inherit the terms of the training images, which are not yet confirmed — see [Licensing status](#licensing-status-of-the-trained-weights).
 
-1. Open https://colab.research.google.com/
-2. Upload `WoundDetection_Colab.ipynb`
-3. Enable GPU
-4. Run all cells
-5. Download trained model
-6. Add to Xcode project
-
-**Time:** 30-60 minutes | **Cost:** Free | **Difficulty:** Easy
+1. **Stage 1 — DFU & Wound ROI Detector (`WoundDetector.mlpackage`, `512×512`, `26.48 MB` FP16)**
+   - **Backbone:** ImageNet-pretrained `resnet18d` via `timm` (**Apache-2.0**)
+   - **Neck & Head:** Top-down/bottom-up PAFPN (`P3/8`, `P4/16`, `P5/32`) with a decoupled anchor-free detection head inspired by **YOLOX** (**Apache-2.0**)
+   - **Output:** `[1, 5376, 5]` normalized `[cx, cy, w, h, score]` (FP16). Hard negatives are background crops from the wound photos themselves; no healthy-foot images were available, so the false-positive rate on wound-free photos is **unmeasured**.
+2. **Stage 2 — Pixel-Accurate Boundary Tracer (`WoundSegmentation.mlpackage`, `384×384`, `19.07 MB` FP16)**
+   - **Architecture:** `UnetPlusPlus` (`segmentation-models-pytorch`, **MIT**) with an ImageNet-pretrained `efficientnet-b2` encoder (**Apache-2.0**)
+   - **Purpose:** Runs inside `2.8×` padded square crops around Stage-1 detections, optimizing BCE + SoftDice + Sobel Boundary Loss.
 
 ---
 
-## Alternative: Local Training
+## Dataset & Attribution
 
-### 1. Setup Environment
+Primary training dataset (`ml_training/wound_data/`): **2,208** matched `512×512` image/mask pairs sourced from:
+- **Wound Segmentation Images** by `leoscode` on Kaggle: https://www.kaggle.com/datasets/leoscode/wound-segmentation-images
+  - **FUSeg (`fusc_*`, 658 pairs):** Diabetic Foot Ulcers (Wang et al., UW–Milwaukee / AZH)
+  - **Medetec (`medetec_*`, 374 pairs):** Medetec Wound Database (Thomas)
+  - **WSNet (`wsnet_*`, 1,176 pairs):** Wound segmentation images (original source unverified)
 
-```bash
-# Create virtual environment
-python3 -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
+Full citations, licenses, and model component acknowledgments live in [`DATASET_ATTRIBUTION.md`](./DATASET_ATTRIBUTION.md).
 
-# Install dependencies
-pip install -r requirements.txt
-```
+---
 
-### 2. Setup Kaggle API
+## Dataset Splits & Leakage
 
-```bash
-# Install Kaggle CLI
-pip install kaggle
+The collections have **no patient IDs** and are heavily longitudinal: the same ulcer appears across follow-up visits and re-framed shots, and 126 images are exact copies of another image under a different ID.
 
-# Get API credentials
-# 1. Go to https://www.kaggle.com/account
-# 2. Scroll to API section
-# 3. Click "Create New API Token"
-# 4. Move kaggle.json to ~/.kaggle/
+[`near_duplicates.py`](./near_duplicates.py) links images that are copies (dHash under all flips/rotations, Hamming ≤ 12/256) or likely the same wound (ImageNet ResNet-50 embedding cosine ≥ 0.83, chosen by visual inspection of neighbour pairs).
 
-mkdir -p ~/.kaggle
-mv ~/Downloads/kaggle.json ~/.kaggle/
-chmod 600 ~/.kaggle/kaggle.json
-```
+- **v2.0 models (shipped)** were trained on the original **per-image** split (`prepare_dfu_dataset.py --split-unit image`, `seed=42`). The audit in [`models/split_leakage_audit.json`](./models/split_leakage_audit.json) shows **57 / 265 test images** (19/79 `fusc`) have a copy or same-wound neighbour in train.
+- **Future training** should use the default **group** split (`--split-unit group`), which keeps every linked group inside one split (0 cross-split neighbours).
 
-### 3. Download Dataset
+The end-to-end results below are reported both on the full test split and on the **clean** subset (the 208 test images with no train neighbour). The two agree within 0.3 Dice points, so the leakage did not materially inflate the reported numbers.
 
-```bash
-# Run download script
-chmod +x download_kaggle_data.sh
-./download_kaggle_data.sh
+---
 
-# Or manually download from Kaggle:
-# - Search for "diabetic foot ulcer" or "wound segmentation"
-# - Download and extract to wound_data/
-```
+## Benchmark Results
 
-### 4. Organize Data
+### End-to-End Pipeline (what the app actually runs)
 
-Ensure your data follows this structure:
+[`evaluate_pipeline.py`](./evaluate_pipeline.py) runs the shipped `.mlpackage` files through `coremltools`, replicating `CoreMLWoundDetectionService.swift` (thresholds, crop geometry, component selection, truncation retry, dedup). All scores are on the **full image** against the ground-truth mask, with Stage 2 driven by Stage-1 **predicted** boxes. Results: [`models/pipeline_eval.json`](./models/pipeline_eval.json).
 
-```
-wound_data/
-├── images/
-│   ├── image001.jpg
-│   ├── image002.jpg
-│   └── ...
-└── masks/
-    ├── image001.png  (binary mask: white=wound, black=background)
-    ├── image002.png
-    └── ...
-```
+| Pipeline (test split) | `fusc` Dice | `fusc` clean Dice | Overall Dice | Overall clean Dice | No wound returned | Area within ±20% |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Two-stage (shipped)** | **`0.828`** | **`0.840`** | **`0.871`** | **`0.869`** | `0.8%` | `72.3%` |
+| Two-stage + full-frame fallback (not shipped) | `0.838` | `0.840` | `0.874` | `0.869` | `0.4%` | `72.7%` |
+| New segmenter, full frame + refinement | `0.818` | `0.820` | `0.853` | `0.856` | `1.9%` | `71.6%` |
+| `main` 256×256 U-Net, full frame + refinement † | `0.780` | `0.788` | `0.813` | `0.810` | `4.2%` | `62.9%` |
+| Stage 2 on ground-truth boxes (upper bound) | `0.878` | `0.883` | `0.897` | `0.894` | `0.0%` | `79.9%` |
 
-### 5. Train Model
+† The `main` model was trained on the legacy alphabetical split, which put **all of `fusc`** in its training set, so its `fusc` numbers are optimistic and the margin shown is conservative.
 
-```bash
-python train_wound_model.py
-```
+Takeaways:
+- Versus `main`, the two-stage pipeline gains **+4.8 Dice** on `fusc` and **+5.8** overall, and returns no wound far less often.
+- Cropping around Stage-1 boxes is worth about **+1 to +2 Dice** over the same segmenter on the full frame. The larger gap to the ground-truth-box upper bound (`0.878`) is the cost of imperfect Stage-1 boxes.
+- A full-frame fallback when Stage 1 finds nothing recovers only 1 of 264 test images and would bypass Stage 1 on wound-free photos, so the app does **not** fall back.
 
-This will:
-- Load and augment the dataset
-- Train a U-Net model for segmentation
-- Save the best model
-- Convert to CoreML format
-- Output: `models/WoundSegmentation.mlmodel`
+### Per-Stage Metrics (training scripts)
 
-### 6. Integrate into PediLens
+These isolate each model and are **not** end-to-end numbers.
 
-```bash
-# Copy model to Xcode project
-cp models/WoundSegmentation.mlmodel ../PediLens/Resources/
+**Stage 1** (`train_dfu_detector.py`, `conf ≥ 0.35`, box `IoU ≥ 0.45`, per-box matching):
 
-# In Xcode:
-# 1. Add WoundSegmentation.mlmodel to project
-# 2. Ensure it's added to app target
-# 3. Build project (Xcode will compile .mlmodel to .mlmodelc)
-```
+| Split Subset | Precision | Recall | F1 |
+| :--- | :---: | :---: | :---: |
+| **`fusc` (DFU)** | `0.794` | `0.859` | **`0.825`** |
+| **`medetec`** | `0.841` | `0.852` | `0.847` |
+| **`wsnet`** | `0.794` | `0.898` | `0.843` |
+| **Overall** | `0.804` | `0.876` | **`0.839`** |
 
-### 7. Update Code
+**Stage 2** (`train_wound_segmenter.py`): the "ROI crop" column crops around the **ground-truth** box and scores Dice on crop pixels, so it is an upper bound and is not comparable to the full-frame column.
 
-The app will automatically use the CoreML model if available. Update `WoundDetectionService.swift` to use `CoreMLWoundDetectionService`:
+| Split Subset | ROI Crop Dice (GT box) | Full-Frame Dice |
+| :--- | :---: | :---: |
+| **`fusc` (DFU)** | `0.8790` | `0.7767` |
+| **`medetec`** | `0.9245` | `0.8989` |
+| **`wsnet`** | `0.8984` | `0.8672` |
+| **Overall** | `0.8971` | `0.8456` |
 
-```swift
-// In CaptureSessionDetailView or wherever detection is called
-let detectionService = CoreMLWoundDetectionService()  // Instead of WoundDetectionService()
-```
+### Reproducibility notes
 
-## Training Configuration
+- Training scripts now take `--seed` (default `42`) and append to `*_history.json` across `--resume` runs. The committed history files predate this change and only record the final resumed run (4 detector epochs, 1 segmenter epoch), not the full training of the shipped weights.
+- MPS kernels are not fully deterministic, so retraining with the same seed gives close but not identical weights.
 
-Edit `train_wound_model.py` to adjust:
+---
 
-```python
-CONFIG = {
-    'image_size': (512, 512),      # Input image size
-    'batch_size': 8,                # Batch size (reduce if out of memory)
-    'epochs': 50,                   # Training epochs
-    'learning_rate': 0.001,         # Learning rate
-    'validation_split': 0.2,        # Validation split ratio
-    'data_dir': './wound_data',     # Data directory
-    'output_dir': './models',       # Output directory
-    'model_name': 'WoundSegmentation'
-}
-```
+## Licensing Status of the Trained Weights
 
-## Recommended Datasets
+| Source | Images | Status |
+| :--- | :---: | :--- |
+| Kaggle bundle (`leoscode`) | 2,208 | License not recorded — **unconfirmed** |
+| FUSeg (`fusc`) | 658 | Released for the MICCAI 2021 challenge; confirm terms with the authors before commercial use |
+| Medetec (`medetec`) | 374 | Copyrighted images (© Medetec); commercial reuse **not established** |
+| WSNet (`wsnet`) | 1,176 | Original source and license **unverified** |
 
-### Kaggle Datasets
+Until these are confirmed, treat the shipped weights as **suitable for research and evaluation only**, regardless of the permissive code licenses.
 
-1. **DFUC2020** - Diabetic Foot Ulcer Challenge
-   - High-quality foot ulcer images with segmentation masks
-   - ~5,000 images
-   - Search: "dfuc2020" or "diabetic foot ulcer challenge"
+---
 
-2. **Chronic Wound Dataset**
-   - Various wound types
-   - Search: "chronic wound dataset"
+## Local Training Workflow (Apple Silicon / Linux GPU)
 
-3. **Foot Ulcer Segmentation**
-   - Specific to foot wounds
-   - Search: "foot ulcer segmentation"
+### 1. Environment Setup (Python 3.11 / 3.12)
 
-### Public Medical Datasets
-
-1. **Medetec Wound Database**
-   - http://www.medetec.co.uk/
-   - Educational wound images
-   - May require manual annotation
-
-2. **AZH Wound Assessment Dataset**
-   - Research dataset
-   - Contact institution for access
-
-## Data Annotation
-
-If your dataset doesn't include segmentation masks:
-
-### Option 1: LabelMe (Recommended)
+> `coremltools` requires Python `3.11` or `3.12`. Use `--no-cache-dir` if disk space is tight.
 
 ```bash
-pip install labelme
-
-# Start annotation tool
-labelme wound_data/images --output wound_data/annotations
-
-# Convert to masks
-python convert_labelme_to_masks.py
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install --no-cache-dir -r requirements-pytorch.txt
 ```
 
-### Option 2: CVAT (Computer Vision Annotation Tool)
+### 2. Build Stratified Manifest & Bounding Boxes
 
-1. Install CVAT: https://github.com/opencv/cvat
-2. Create segmentation task
-3. Export masks in PNG format
+*(References existing files in `wound_data/` in place with zero image duplication.)*
 
-### Option 3: Roboflow
-
-1. Upload images to Roboflow
-2. Use polygon annotation tool
-3. Export in "Semantic Segmentation" format
-
-## Model Architecture
-
-The training script uses U-Net architecture:
-
-```
-Input (512x512x3)
-    ↓
-Encoder (Contracting Path)
-    Conv2D(64) → Conv2D(64) → MaxPool
-    Conv2D(128) → Conv2D(128) → MaxPool
-    Conv2D(256) → Conv2D(256) → MaxPool
-    Conv2D(512) → Conv2D(512) → MaxPool
-    ↓
-Bottleneck
-    Conv2D(1024) → Conv2D(1024)
-    ↓
-Decoder (Expanding Path)
-    UpSample → Conv2D(512) → Concatenate
-    UpSample → Conv2D(256) → Concatenate
-    UpSample → Conv2D(128) → Concatenate
-    UpSample → Conv2D(64) → Concatenate
-    ↓
-Output (512x512x1) - Segmentation Mask
+```bash
+python prepare_dfu_dataset.py \
+  --data-dir wound_data \
+  --output dfu_dataset_manifest.json \
+  --split-unit group      # keeps copies / re-shots of the same wound in one split
 ```
 
-## Training Tips
+Use `--split-unit image` to reproduce the per-image split the v2.0 models were trained on. To audit any manifest for train/test leakage:
 
-### Improve Accuracy
-
-1. **More Data**
-   - Aim for 1,000+ images minimum
-   - Use data augmentation (built-in)
-
-2. **Better Annotations**
-   - Precise boundary tracing
-   - Consistent labeling
-
-3. **Hyperparameter Tuning**
-   - Adjust learning rate
-   - Try different batch sizes
-   - Increase epochs
-
-4. **Transfer Learning**
-   - Start with pre-trained ImageNet weights
-   - Fine-tune on wound data
-
-### Handle Overfitting
-
-- Increase dropout rate
-- Add more augmentation
-- Reduce model complexity
-- Get more training data
-
-### Speed Up Training
-
-- Use GPU (CUDA)
-- Reduce image size
-- Increase batch size
-- Use mixed precision training
-
-## Evaluation
-
-After training, evaluate your model:
-
-```python
-# In train_wound_model.py, add:
-from sklearn.metrics import jaccard_score, f1_score
-
-# Calculate IoU (Intersection over Union)
-iou = jaccard_score(y_true, y_pred, average='binary')
-
-# Calculate Dice coefficient
-dice = f1_score(y_true, y_pred, average='binary')
-
-print(f"IoU: {iou:.4f}")
-print(f"Dice: {dice:.4f}")
+```bash
+python near_duplicates.py --manifest dfu_dataset_manifest.json --output models/split_leakage_audit.json
 ```
 
-Good metrics:
-- IoU > 0.7 (70%)
-- Dice > 0.8 (80%)
+Optional: Place non-wound healthy-foot, sock, ruler, or background images in `wound_data/negatives/` before running `prepare_dfu_dataset.py` to further suppress false positives.
 
-## Troubleshooting
+### 3. Train & Export Stage-1 DFU Detector
 
-### Out of Memory
-
-```python
-# Reduce batch size
-CONFIG['batch_size'] = 4
-
-# Reduce image size
-CONFIG['image_size'] = (256, 256)
+```bash
+python train_dfu_detector.py \
+  --manifest dfu_dataset_manifest.json \
+  --output-dir models \
+  --backbone resnet18d \
+  --img-size 512 \
+  --batch-size 16 \
+  --epochs 18
 ```
 
-### Poor Performance
+Supports `--resume` to continue from `models/best_dfu_detector.pt`. Outputs `models/WoundDetector.mlpackage`.
 
-1. Check data quality
-2. Verify mask alignment with images
-3. Increase training epochs
-4. Try different learning rates
+### 4. Train & Export Stage-2 Boundary Segmenter
 
-### Model Too Large
-
-```python
-# Reduce model complexity
-# In create_unet_model(), use fewer filters:
-conv1 = layers.Conv2D(32, 3, ...)  # Instead of 64
-conv2 = layers.Conv2D(64, 3, ...)  # Instead of 128
+```bash
+python train_wound_segmenter.py \
+  --manifest dfu_dataset_manifest.json \
+  --output-dir models \
+  --encoder efficientnet-b2 \
+  --img-size 384 \
+  --batch-size 12 \
+  --epochs 6
 ```
 
-### CoreML Conversion Fails
+Supports `--resume` to continue from `models/best_wound_segmenter.pt`. Outputs `models/WoundSegmentation.mlpackage`.
 
-```python
-# Try different conversion options
-coreml_model = ct.convert(
-    model,
-    inputs=[ct.ImageType(name="image", shape=(1, 512, 512, 3))],
-    minimum_deployment_target=ct.target.iOS14  # Try older iOS version
-)
+### 5. Deploy to PediLens Xcode Resources
+
+```bash
+cp -R models/WoundDetector.mlpackage ../PediLens/Resources/
+cp -R models/WoundSegmentation.mlpackage ../PediLens/Resources/
 ```
 
-## Next Steps
+Both models are consumed automatically by `CoreMLWoundDetectionService` (`PediLens/Services/CoreMLWoundDetectionService.swift`). Only the copies under `PediLens/Resources/` are tracked in git; `models/*.mlpackage` is ignored to avoid committing every model twice.
 
-1. **Collect More Data**: Continuously improve dataset
-2. **Active Learning**: Use app to collect real-world images
-3. **Model Updates**: Retrain periodically with new data
-4. **A/B Testing**: Compare model versions
-5. **Cloud Backup**: Consider cloud API for difficult cases
+### 6. Evaluate the Deployed Pipeline End to End
 
-## Resources
+```bash
+# Baseline: the model currently on main
+git archive main PediLens/PediLens/Resources/WoundSegmentation.mlpackage | tar -x -C /tmp/main_model
 
-- [CoreML Tools Documentation](https://apple.github.io/coremltools/)
-- [TensorFlow Tutorials](https://www.tensorflow.org/tutorials)
-- [U-Net Paper](https://arxiv.org/abs/1505.04597)
-- [Medical Image Segmentation](https://paperswithcode.com/task/medical-image-segmentation)
-- [MONAI Framework](https://monai.io/)
+python evaluate_pipeline.py \
+  --manifest dfu_dataset_manifest.json \
+  --leakage-audit models/split_leakage_audit.json \
+  --baseline-model /tmp/main_model/PediLens/PediLens/Resources/WoundSegmentation.mlpackage
+```
 
-## Support
+---
 
-For issues or questions:
-1. Check training logs in `models/training_history.json`
-2. Review model architecture
-3. Verify data format
-4. Test with sample images
+## Legacy TensorFlow Baseline
+
+The original single-stage TensorFlow scripts (`train_wound_model.py`, `train_wound_model_efficient.py`, `convert_to_mlpackage.py`) remain in this directory for reference, but are superseded by the two-stage PyTorch pipeline above.

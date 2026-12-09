@@ -1,140 +1,101 @@
-# Dataset Attribution and Acknowledgments
+# Dataset, Model, and Open-Source Attribution
 
-## Primary Training Dataset
+This document provides complete attribution and license documentation for all datasets, pretrained model backbones, architectures, and training libraries used in PediLens's two-stage wound detection and boundary tracing pipeline.
 
-### Wound Segmentation Images
+---
 
-**Creator:** leoscode  
-**Platform:** Kaggle  
-**URL:** https://www.kaggle.com/datasets/leoscode/wound-segmentation-images  
-**Description:** 2,760 wound images with segmentation masks  
-**Size:** 697 MB  
-**Last Updated:** February 2024  
+## 1. Training Datasets
 
-**License:** Please check the Kaggle dataset page for current license terms and conditions.
+### Primary Curated Collection: Wound Segmentation Images
+
+- **Creator:** leoscode
+- **Platform:** Kaggle
+- **URL:** https://www.kaggle.com/datasets/leoscode/wound-segmentation-images
+- **Local Subset (`ml_training/wound_data/`):** 2,208 matched 512×512 image/mask pairs (`658` DFU + `374` Medetec + `1,176` WSNet)
+- **License:** Not recorded in this repository — **unconfirmed** (check the Kaggle dataset page). The bundle redistributes third-party images, so the upstream terms below also apply.
 
 **Citation:**
-```
-leoscode. (2024). Wound images segmentation [2760 samples]. 
+```text
+leoscode. (2024). Wound images segmentation [2760 samples].
 Kaggle. https://www.kaggle.com/datasets/leoscode/wound-segmentation-images
 ```
 
-**Usage in PediLens:**
-This dataset is used as the default training data for the wound boundary detection model. The trained model is deployed in the PediLens iOS application for on-device wound segmentation.
+### Underlying Source Collections in `ml_training/wound_data/`
+
+1. **FUSeg — Foot Ulcer Segmentation Challenge (`fusc_*`, 658 samples)**
+   - **Focus:** Diabetic Foot Ulcers (DFUs) — primary clinical target for PediLens Stage 1 & Stage 2.
+   - **Attribution:** Wang, C., Anisuzzaman, D. M., Williamson, V., Dhar, M. K., Rostami, B., Niezgoda, J., Gopalakrishnan, S., & Yu, Z. (2020/2022), *Fully automatic wound segmentation with deep convolutional neural networks* / *MICCAI Foot Ulcer Segmentation (FUSeg) Challenge*, University of Wisconsin–Milwaukee & Advancing the Zenith of Healthcare (AZH) Wound and Vascular Center.
+2. **Medetec Medical Wound Database (`medetec_*`, 374 samples)**
+   - **Attribution:** Thomas, S. / Medetec Wound Database (`http://www.medetec.co.uk/`). Used for chronic wound morphology diversity.
+   - **License:** Images carry a Medetec copyright notice; permission for commercial reuse or for distributing derived model weights is **not established**.
+3. **WSNet / WoundSeg (`wsnet_*`, 1,176 samples)**
+   - **Attribution:** Wound segmentation image collection distributed within the curated Kaggle bundle.
+   - **License:** Original source and license **unverified**.
 
 ---
 
-## Alternative Datasets
+## 2. Open-Source Model & Architecture Attributions
 
-### 1. Wound Dataset (Small)
-**Creator:** yasinpratomo  
-**Platform:** Kaggle  
-**URL:** https://www.kaggle.com/datasets/yasinpratomo/wound-dataset  
-**Size:** 14 MB  
-**Use Case:** Quick testing and prototyping  
+The two-stage pipeline's **code, architectures and pretrained backbones** use only permissive licenses (MIT, Apache-2.0, BSD-3-Clause) and avoid copyleft (`AGPL-3.0`) dependencies.
 
-### 2. Wound Classification Dataset
-**Creator:** ibrahimfateen  
-**Platform:** Kaggle  
-**URL:** https://www.kaggle.com/datasets/ibrahimfateen/wound-classification  
-**Size:** 94 MB  
-**Use Case:** Categorized wound images  
+> **Trained weights:** the shipped `.mlpackage` weights are derived from the datasets in Section 1, whose licenses are not all confirmed. Permissive code licenses do **not** make the weights permissively licensed. Treat them as research/evaluation-only until the dataset terms are cleared.
 
-### 3. Leprosy Chronic Wound Images (CO2Wounds-V2)
-**Creator:** orvile  
-**Platform:** Kaggle  
-**URL:** https://www.kaggle.com/datasets/orvile/leprosy-chronic-wound-images-co2wounds-v2  
-**Size:** 115 MB  
-**Use Case:** Specialized chronic wound analysis  
+### Stage 1: DFU & Wound ROI Detector (`WoundDetector.mlpackage`)
+- **Backbone:** `resnet18d` pretrained on ImageNet-1K via **`timm` (`pytorch-image-models`)**
+  - **Author:** Ross Wightman / Hugging Face
+  - **URL:** https://github.com/huggingface/pytorch-image-models
+  - **License:** **Apache-2.0**
+- **Neck & Head Architecture:** Path-Aggregation FPN (`P3/8`, `P4/16`, `P5/32`) with a single-class decoupled anchor-free detection head inspired by **YOLOX**
+  - **Architectural Reference:** Ge, Z., Liu, S., Wang, F., Li, Z., & Sun, J. (2021). *YOLOX: Exceeding YOLO Series in 2021*. Megvii Technology. https://github.com/Megvii-BaseDetection/YOLOX
+  - **License:** **Apache-2.0**
 
----
-
-## Attribution Requirements
-
-If you use models trained on these datasets, please:
-
-### For Research Publications
-1. Cite the original dataset(s) used for training
-2. Include the Kaggle URL in your references
-3. Acknowledge the dataset creators by name
-4. Review and comply with the dataset's license terms
-
-### For Commercial Use
-1. Review the license terms on each dataset's Kaggle page
-2. Ensure compliance with any commercial use restrictions
-3. Provide appropriate attribution as required by the license
-4. Consider reaching out to dataset creators for permissions
-
-### For Open Source Projects
-1. Include this attribution file in your repository
-2. Link to the original datasets in your README
-3. Acknowledge dataset creators in your documentation
-4. Comply with dataset license terms
+### Stage 2: Pixel-Accurate Wound Boundary Segmenter (`WoundSegmentation.mlpackage`)
+- **Segmentation Decoder:** `UnetPlusPlus` (Nested U-Net) via **`segmentation-models-pytorch`**
+  - **Author:** Pavel Iakubovskii
+  - **URL:** https://github.com/qubvel-org/segmentation_models.pytorch
+  - **License:** **MIT**
+  - **Architectural Paper:** Zhou, Z., Siddiquee, M. M. R., Tajbakhsh, N., & Liang, J. (2018). *UNet++: A Nested U-Net Architecture for Medical Image Segmentation*.
+- **Encoder:** `efficientnet-b2` pretrained on ImageNet-1K (`timm` / Google EfficientNet)
+  - **License:** **Apache-2.0**
 
 ---
 
-## Example Attribution Text
+## 3. Training & Export Tooling Licenses
 
-For use in your app's About section, documentation, or publications:
+| Component | Purpose | License |
+| :--- | :--- | :--- |
+| **PyTorch & TorchVision** | Model training on Apple Silicon MPS | **BSD-3-Clause** |
+| **Apple `coremltools`** | PyTorch to CoreML `.mlpackage` (FP16 ML Program) conversion | **BSD-3-Clause** |
+| **`timm`** | ImageNet-pretrained DFU detector backbone | **Apache-2.0** |
+| **`segmentation-models-pytorch`** | U-Net++ boundary segmentation architecture | **MIT** |
+| **OpenCV (`opencv-python-headless`)** | Connected-component bbox extraction & augmentations | **Apache-2.0** |
+| **NumPy, SciPy, scikit-learn** | Metrics, array processing, stratified splits | **BSD-3-Clause** |
+| **Pillow** | Image decoding | **HPND (MIT-like)** |
 
+---
+
+## 4. Attribution & Compliance Guidelines
+
+### Example Attribution Text (App About Screen / Documentation / Papers)
+
+```text
+The two-stage diabetic foot ulcer detection and boundary tracing models in PediLens
+were trained using the "Wound Segmentation Images" curated dataset by leoscode
+(https://www.kaggle.com/datasets/leoscode/wound-segmentation-images), incorporating
+the FUSeg Diabetic Foot Ulcer Challenge dataset (Wang et al., UW–Milwaukee / AZH),
+the Medetec Wound Database, and WSNet.
+
+Model architectures and components are built on permissive open-source software:
+timm (Apache-2.0), YOLOX-style decoupled anchor-free head (Apache-2.0 architectural
+design), segmentation-models-pytorch / U-Net++ (MIT), EfficientNet-B2 (Apache-2.0),
+PyTorch (BSD-3-Clause), and Apple coremltools (BSD-3-Clause).
 ```
-The wound detection model in this application was trained using the 
-"Wound Segmentation Images" dataset by leoscode, available on Kaggle 
-(https://www.kaggle.com/datasets/leoscode/wound-segmentation-images).
-We gratefully acknowledge the dataset creator for making this valuable 
-resource available to the research and development community.
-```
+
+### Compliance Reminders
+1. **Dataset Terms (blocking for commercial release):** Obtain written confirmation of terms for the Kaggle bundle, `FUSeg`, `Medetec` and `WSNet` before clinical or commercial distribution of the trained weights, or retrain on data with confirmed terms.
+2. **Privacy (HIPAA/GDPR):** Never add un-anonymized patient capture photos to `ml_training/wound_data/` without explicit informed consent and full de-identification.
+3. **Clinical Disclaimer:** Automated wound boundaries are decision-support aids and must always be verified/adjusted by a clinician before clinical measurement.
 
 ---
 
-## License Compliance
-
-### Important Notes
-
-1. **Check Current License:** Dataset licenses may change. Always check the Kaggle page for the most current license terms before using the data.
-
-2. **Commercial Use:** Some datasets may have restrictions on commercial use. Review license terms carefully if deploying in a commercial product.
-
-3. **Data Privacy:** Ensure all training data is properly de-identified and complies with relevant privacy regulations (HIPAA, GDPR, etc.).
-
-4. **Model Derivatives:** Trained models may be subject to the same license terms as the training data. Consult with legal counsel if uncertain.
-
----
-
-## Contributing Your Own Data
-
-If you collect your own wound images for training:
-
-1. **Obtain Proper Consent:** Ensure patients provide informed consent for image use
-2. **De-identify Data:** Remove all personally identifiable information
-3. **Document Provenance:** Keep records of data collection methods
-4. **Consider Sharing:** If appropriate, consider contributing to open datasets
-5. **Comply with Regulations:** Follow HIPAA, GDPR, and other relevant regulations
-
----
-
-## Questions or Concerns
-
-If you have questions about dataset usage, attribution, or licensing:
-
-1. Review the dataset's Kaggle page for license information
-2. Contact the dataset creator through Kaggle
-3. Consult with your institution's legal or compliance team
-4. For PediLens-specific questions, refer to project documentation
-
----
-
-## Acknowledgments
-
-We thank all dataset creators who make their work available to the research community. Open datasets like these are essential for advancing medical AI and improving patient care.
-
-Special thanks to:
-- leoscode for the Wound Segmentation Images dataset
-- The Kaggle community for hosting and maintaining these resources
-- All researchers and clinicians who contribute to open medical datasets
-
----
-
-**Last Updated:** February 2026
-
-**Note:** This file should be updated whenever new datasets are added or license terms change.
+**Last Updated:** December 2026

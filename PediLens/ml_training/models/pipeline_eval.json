@@ -1,0 +1,416 @@
+{
+  "manifest": "dfu_dataset_manifest.json",
+  "split": "test",
+  "results": {
+    "two_stage": {
+      "overall": {
+        "n": 264,
+        "mean_dice": 0.8707989502305993,
+        "median_dice": 0.9225143941884666,
+        "mean_iou": 0.7953840629714417,
+        "no_wound_returned_rate": 0.007575757575757569,
+        "wound_hit_rate": 0.9924242424242424,
+        "median_area_rel_err": 0.08308849473171988,
+        "area_within_20pct": 0.7234848484848485
+      },
+      "fusc": {
+        "n": 78,
+        "mean_dice": 0.8284906814939621,
+        "median_dice": 0.9059320327080844,
+        "mean_iou": 0.747794845760364,
+        "no_wound_returned_rate": 0.02564102564102566,
+        "wound_hit_rate": 0.9743589743589743,
+        "median_area_rel_err": 0.11401886353911064,
+        "area_within_20pct": 0.6410256410256411
+      },
+      "clean": {
+        "n": 208,
+        "mean_dice": 0.8693906202191707,
+        "median_dice": 0.922281196236979,
+        "mean_iou": 0.7933368396050055,
+        "no_wound_returned_rate": 0.004807692307692291,
+        "wound_hit_rate": 0.9951923076923077,
+        "median_area_rel_err": 0.08193170977830239,
+        "area_within_20pct": 0.7211538461538461
+      },
+      "clean_fusc": {
+        "n": 60,
+        "mean_dice": 0.8402856369330197,
+        "median_dice": 0.9164089261365526,
+        "mean_iou": 0.7640711051634955,
+        "no_wound_returned_rate": 0.01666666666666672,
+        "wound_hit_rate": 0.9833333333333333,
+        "median_area_rel_err": 0.09487610091058367,
+        "area_within_20pct": 0.6666666666666666
+      },
+      "medetec": {
+        "n": 45,
+        "mean_dice": 0.9223086644895239,
+        "median_dice": 0.9455274184733102,
+        "mean_iou": 0.8609559708240835,
+        "no_wound_returned_rate": 0.0,
+        "wound_hit_rate": 1.0,
+        "median_area_rel_err": 0.05283934733025323,
+        "area_within_20pct": 0.8222222222222222
+      },
+      "clean_medetec": {
+        "n": 38,
+        "mean_dice": 0.9289350756798691,
+        "median_dice": 0.9490987758476545,
+        "mean_iou": 0.8716908811290314,
+        "no_wound_returned_rate": 0.0,
+        "wound_hit_rate": 1.0,
+        "median_area_rel_err": 0.05166944350179589,
+        "area_within_20pct": 0.8947368421052632
+      },
+      "wsnet": {
+        "n": 141,
+        "mean_dice": 0.8777642539171673,
+        "median_dice": 0.9256156704667129,
+        "mean_iou": 0.8007828082841733,
+        "no_wound_returned_rate": 0.0,
+        "wound_hit_rate": 1.0,
+        "median_area_rel_err": 0.07537455891710534,
+        "area_within_20pct": 0.7375886524822695
+      },
+      "clean_wsnet": {
+        "n": 110,
+        "mean_dice": 0.8646961628524663,
+        "median_dice": 0.9195790651676665,
+        "mean_iou": 0.7822322076829835,
+        "no_wound_returned_rate": 0.0,
+        "wound_hit_rate": 1.0,
+        "median_area_rel_err": 0.09042401503516566,
+        "area_within_20pct": 0.6909090909090909
+      }
+    },
+    "two_stage_fallback": {
+      "overall": {
+        "n": 264,
+        "mean_dice": 0.8736114539196126,
+        "median_dice": 0.9225143941884666,
+        "mean_iou": 0.7976206481541235,
+        "no_wound_returned_rate": 0.0037878787878787845,
+        "wound_hit_rate": 0.9962121212121212,
+        "median_area_rel_err": 0.08308849473171988,
+        "area_within_20pct": 0.7272727272727273
+      },
+      "fusc": {
+        "n": 78,
+        "mean_dice": 0.8380099247490839,
+        "median_dice": 0.9059320327080844,
+        "mean_iou": 0.7553648263786717,
+        "no_wound_returned_rate": 0.012820512820512775,
+        "wound_hit_rate": 0.9871794871794872,
+        "median_area_rel_err": 0.11401886353911064,
+        "area_within_20pct": 0.6538461538461539
+      },
+      "clean": {
+        "n": 208,
+        "mean_dice": 0.8693906202191707,
+        "median_dice": 0.922281196236979,
+        "mean_iou": 0.7933368396050055,
+        "no_wound_returned_rate": 0.004807692307692291,
+        "wound_hit_rate": 0.9951923076923077,
+        "median_area_rel_err": 0.08193170977830239,
+        "area_within_20pct": 0.7211538461538461
+      },
+      "clean_fusc": {
+        "n": 60,
+        "mean_dice": 0.8402856369330197,
+        "median_dice": 0.9164089261365526,
+        "mean_iou": 0.7640711051634955,
+        "no_wound_returned_rate": 0.01666666666666672,
+        "wound_hit_rate": 0.9833333333333333,
+        "median_area_rel_err": 0.09487610091058367,
+        "area_within_20pct": 0.6666666666666666
+      },
+      "medetec": {
+        "n": 45,
+        "mean_dice": 0.9223086644895239,
+        "median_dice": 0.9455274184733102,
+        "mean_iou": 0.8609559708240835,
+        "no_wound_returned_rate": 0.0,
+        "wound_hit_rate": 1.0,
+        "median_area_rel_err": 0.05283934733025323,
+        "area_within_20pct": 0.8222222222222222
+      },
+      "clean_medetec": {
+        "n": 38,
+        "mean_dice": 0.9289350756798691,
+        "median_dice": 0.9490987758476545,
+        "mean_iou": 0.8716908811290314,
+        "no_wound_returned_rate": 0.0,
+        "wound_hit_rate": 1.0,
+        "median_area_rel_err": 0.05166944350179589,
+        "area_within_20pct": 0.8947368421052632
+      },
+      "wsnet": {
+        "n": 141,
+        "mean_dice": 0.8777642539171673,
+        "median_dice": 0.9256156704667129,
+        "mean_iou": 0.8007828082841733,
+        "no_wound_returned_rate": 0.0,
+        "wound_hit_rate": 1.0,
+        "median_area_rel_err": 0.07537455891710534,
+        "area_within_20pct": 0.7375886524822695
+      },
+      "clean_wsnet": {
+        "n": 110,
+        "mean_dice": 0.8646961628524663,
+        "median_dice": 0.9195790651676665,
+        "mean_iou": 0.7822322076829835,
+        "no_wound_returned_rate": 0.0,
+        "wound_hit_rate": 1.0,
+        "median_area_rel_err": 0.09042401503516566,
+        "area_within_20pct": 0.6909090909090909
+      }
+    },
+    "full_frame": {
+      "overall": {
+        "n": 264,
+        "mean_dice": 0.853057188051517,
+        "median_dice": 0.916911301849701,
+        "mean_iou": 0.775408688535368,
+        "no_wound_returned_rate": 0.018939393939393923,
+        "wound_hit_rate": 0.9810606060606061,
+        "median_area_rel_err": 0.08118811300819904,
+        "area_within_20pct": 0.7159090909090909
+      },
+      "fusc": {
+        "n": 78,
+        "mean_dice": 0.8184848216866192,
+        "median_dice": 0.9023425677447994,
+        "mean_iou": 0.7354348527923283,
+        "no_wound_returned_rate": 0.02564102564102566,
+        "wound_hit_rate": 0.9743589743589743,
+        "median_area_rel_err": 0.12657345413017212,
+        "area_within_20pct": 0.6794871794871795
+      },
+      "clean": {
+        "n": 208,
+        "mean_dice": 0.8557422799626173,
+        "median_dice": 0.9199305347117881,
+        "mean_iou": 0.7786632434396787,
+        "no_wound_returned_rate": 0.014423076923076872,
+        "wound_hit_rate": 0.9855769230769231,
+        "median_area_rel_err": 0.0777804785888403,
+        "area_within_20pct": 0.7307692307692307
+      },
+      "clean_fusc": {
+        "n": 60,
+        "mean_dice": 0.8202983092639369,
+        "median_dice": 0.9254264392324094,
+        "mean_iou": 0.7458469725536585,
+        "no_wound_returned_rate": 0.033333333333333326,
+        "wound_hit_rate": 0.9666666666666667,
+        "median_area_rel_err": 0.09131217435030545,
+        "area_within_20pct": 0.7166666666666667
+      },
+      "medetec": {
+        "n": 45,
+        "mean_dice": 0.8584821307157104,
+        "median_dice": 0.9203841251703072,
+        "mean_iou": 0.7929889788635816,
+        "no_wound_returned_rate": 0.0444444444444444,
+        "wound_hit_rate": 0.9555555555555556,
+        "median_area_rel_err": 0.06481277127933495,
+        "area_within_20pct": 0.7777777777777778
+      },
+      "clean_medetec": {
+        "n": 38,
+        "mean_dice": 0.8781006435506388,
+        "median_dice": 0.9217816385629616,
+        "mean_iou": 0.8140662208070395,
+        "no_wound_returned_rate": 0.02631578947368418,
+        "wound_hit_rate": 0.9736842105263158,
+        "median_area_rel_err": 0.05882605930479409,
+        "area_within_20pct": 0.8421052631578947
+      },
+      "wsnet": {
+        "n": 141,
+        "mean_dice": 0.8704509622116112,
+        "median_dice": 0.9230394544568924,
+        "mean_iou": 0.7919111433097473,
+        "no_wound_returned_rate": 0.007092198581560294,
+        "wound_hit_rate": 0.9929078014184397,
+        "median_area_rel_err": 0.07550354450320693,
+        "area_within_20pct": 0.7163120567375887
+      },
+      "clean_wsnet": {
+        "n": 110,
+        "mean_dice": 0.8673515565587632,
+        "median_dice": 0.9160053750222983,
+        "mean_iou": 0.7843329081051469,
+        "no_wound_returned_rate": 0.0,
+        "wound_hit_rate": 1.0,
+        "median_area_rel_err": 0.08381705574334608,
+        "area_within_20pct": 0.7
+      }
+    },
+    "oracle_roi": {
+      "overall": {
+        "n": 264,
+        "mean_dice": 0.8973008214445239,
+        "median_dice": 0.9283064928404074,
+        "mean_iou": 0.8257458172488101,
+        "no_wound_returned_rate": 0.0,
+        "wound_hit_rate": 1.0,
+        "median_area_rel_err": 0.06227041518299019,
+        "area_within_20pct": 0.7992424242424242
+      },
+      "fusc": {
+        "n": 78,
+        "mean_dice": 0.8783584558884803,
+        "median_dice": 0.9171345921047194,
+        "mean_iou": 0.799401414719186,
+        "no_wound_returned_rate": 0.0,
+        "wound_hit_rate": 1.0,
+        "median_area_rel_err": 0.0776968509526649,
+        "area_within_20pct": 0.7435897435897436
+      },
+      "clean": {
+        "n": 208,
+        "mean_dice": 0.8944616934857479,
+        "median_dice": 0.9286604250499224,
+        "mean_iou": 0.8223088319724025,
+        "no_wound_returned_rate": 0.0,
+        "wound_hit_rate": 1.0,
+        "median_area_rel_err": 0.06377045921417634,
+        "area_within_20pct": 0.7836538461538461
+      },
+      "clean_fusc": {
+        "n": 60,
+        "mean_dice": 0.8829109225296474,
+        "median_dice": 0.9253056552389816,
+        "mean_iou": 0.8090415120017835,
+        "no_wound_returned_rate": 0.0,
+        "wound_hit_rate": 1.0,
+        "median_area_rel_err": 0.06786938816975813,
+        "area_within_20pct": 0.75
+      },
+      "medetec": {
+        "n": 45,
+        "mean_dice": 0.9304413461224073,
+        "median_dice": 0.9496370235934665,
+        "mean_iou": 0.874083498987286,
+        "no_wound_returned_rate": 0.0,
+        "wound_hit_rate": 1.0,
+        "median_area_rel_err": 0.04936865862833208,
+        "area_within_20pct": 0.9333333333333333
+      },
+      "clean_medetec": {
+        "n": 38,
+        "mean_dice": 0.935420690251812,
+        "median_dice": 0.9509548754330969,
+        "mean_iou": 0.8816165034720986,
+        "no_wound_returned_rate": 0.0,
+        "wound_hit_rate": 1.0,
+        "median_area_rel_err": 0.04993409915083532,
+        "area_within_20pct": 0.9473684210526315
+      },
+      "wsnet": {
+        "n": 141,
+        "mean_dice": 0.8972028136634367,
+        "median_dice": 0.9311036789297659,
+        "mean_iou": 0.8248923968167483,
+        "no_wound_returned_rate": 0.0,
+        "wound_hit_rate": 1.0,
+        "median_area_rel_err": 0.06690777576853527,
+        "area_within_20pct": 0.7872340425531915
+      },
+      "clean_wsnet": {
+        "n": 110,
+        "mean_dice": 0.8866126423971623,
+        "median_dice": 0.921593041093987,
+        "mean_iou": 0.8090574472564813,
+        "no_wound_returned_rate": 0.0,
+        "wound_hit_rate": 1.0,
+        "median_area_rel_err": 0.07454005135169478,
+        "area_within_20pct": 0.7454545454545455
+      }
+    },
+    "baseline_main": {
+      "overall": {
+        "n": 264,
+        "mean_dice": 0.8131759592864267,
+        "median_dice": 0.8921810543557389,
+        "mean_iou": 0.7288507278836839,
+        "no_wound_returned_rate": 0.04166666666666663,
+        "wound_hit_rate": 0.9583333333333334,
+        "median_area_rel_err": 0.12405059882396999,
+        "area_within_20pct": 0.6287878787878788
+      },
+      "fusc": {
+        "n": 78,
+        "mean_dice": 0.7804621126223587,
+        "median_dice": 0.886566374801669,
+        "mean_iou": 0.7047587087035647,
+        "no_wound_returned_rate": 0.10256410256410253,
+        "wound_hit_rate": 0.8974358974358975,
+        "median_area_rel_err": 0.1429921946815446,
+        "area_within_20pct": 0.6538461538461539
+      },
+      "clean": {
+        "n": 208,
+        "mean_dice": 0.8099035997035953,
+        "median_dice": 0.8926613616268788,
+        "mean_iou": 0.7245505519445407,
+        "no_wound_returned_rate": 0.038461538461538436,
+        "wound_hit_rate": 0.9615384615384616,
+        "median_area_rel_err": 0.12487754723178202,
+        "area_within_20pct": 0.6298076923076923
+      },
+      "clean_fusc": {
+        "n": 60,
+        "mean_dice": 0.7877878313996501,
+        "median_dice": 0.91100640499716,
+        "mean_iou": 0.7172921920694862,
+        "no_wound_returned_rate": 0.09999999999999998,
+        "wound_hit_rate": 0.9,
+        "median_area_rel_err": 0.11961501267653579,
+        "area_within_20pct": 0.7166666666666667
+      },
+      "medetec": {
+        "n": 45,
+        "mean_dice": 0.8775833302053674,
+        "median_dice": 0.9222872149934344,
+        "mean_iou": 0.8030462456995199,
+        "no_wound_returned_rate": 0.022222222222222254,
+        "wound_hit_rate": 0.9777777777777777,
+        "median_area_rel_err": 0.08344685955958601,
+        "area_within_20pct": 0.7555555555555555
+      },
+      "clean_medetec": {
+        "n": 38,
+        "mean_dice": 0.8776204829770247,
+        "median_dice": 0.9236802058464644,
+        "mean_iou": 0.8057794377778911,
+        "no_wound_returned_rate": 0.02631578947368418,
+        "wound_hit_rate": 0.9736842105263158,
+        "median_area_rel_err": 0.08252994879358322,
+        "area_within_20pct": 0.7894736842105263
+      },
+      "wsnet": {
+        "n": 141,
+        "mean_dice": 0.8107174369349729,
+        "median_dice": 0.8814122533748702,
+        "mean_iou": 0.7184988072761426,
+        "no_wound_returned_rate": 0.014184397163120588,
+        "wound_hit_rate": 0.9858156028368794,
+        "median_area_rel_err": 0.13449800042096402,
+        "area_within_20pct": 0.574468085106383
+      },
+      "clean_wsnet": {
+        "n": 110,
+        "mean_dice": 0.7985736409203804,
+        "median_dice": 0.8621668376425677,
+        "mean_iou": 0.7004487694975949,
+        "no_wound_returned_rate": 0.009090909090909038,
+        "wound_hit_rate": 0.990909090909091,
+        "median_area_rel_err": 0.17391499239219865,
+        "area_within_20pct": 0.5272727272727272
+      }
+    }
+  }
+}

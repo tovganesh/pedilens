@@ -57,6 +57,8 @@
 		46C4EB13C2AA99A8367E8B84 /* UncalibratedMeasurementWarningPropertyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B155D545FB6B46DAE41EEBC /* UncalibratedMeasurementWarningPropertyTests.swift */; };
 		48B1B3E2D94EE933DE7230D1 /* PatientSelectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E659D998C9CC36633EA64393 /* PatientSelectionView.swift */; };
 		4E94DAEC98675E45F8E75D91 /* WoundSegmentation.mlpackage in Sources */ = {isa = PBXBuildFile; fileRef = ABFC9062B301E8AB85EE4583 /* WoundSegmentation.mlpackage */; };
+		1F5DAED130782002005CB1DB /* WoundDetector.mlpackage in Sources */ = {isa = PBXBuildFile; fileRef = 1F5DAED030782002005CB1DB /* WoundDetector.mlpackage */; };
+		1F5DAED330782002005CB1DB /* CoreMLTwoStageDetectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F5DAED230782002005CB1DB /* CoreMLTwoStageDetectionTests.swift */; };
 		502791E87FFCD163F91E80B9 /* WoundDetectionServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 514629B1180CBD97F5C46B15 /* WoundDetectionServiceTests.swift */; };
 		51310AED5828AD5774F13546 /* MeasurementManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2285D950A378D75194A55926 /* MeasurementManager.swift */; };
 		5387EA8E621FA83FC05EF7BD /* WoundDetectionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F99A6FCFB192E6FD2774723 /* WoundDetectionService.swift */; };
@@ -249,6 +251,8 @@
 		AAE51C5953A2EDEB530652A4 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		AAF257B5B484DBCEE4E55427 /* UserManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserManager.swift; sourceTree = "<group>"; };
 		ABFC9062B301E8AB85EE4583 /* WoundSegmentation.mlpackage */ = {isa = PBXFileReference; lastKnownFileType = folder.mlpackage; path = WoundSegmentation.mlpackage; sourceTree = "<group>"; };
+		1F5DAED030782002005CB1DB /* WoundDetector.mlpackage */ = {isa = PBXFileReference; lastKnownFileType = folder.mlpackage; path = WoundDetector.mlpackage; sourceTree = "<group>"; };
+		1F5DAED230782002005CB1DB /* CoreMLTwoStageDetectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoreMLTwoStageDetectionTests.swift; sourceTree = "<group>"; };
 		AC82D786B78DDD34057299C8 /* LocalAuthentication.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = LocalAuthentication.framework; path = System/Library/Frameworks/LocalAuthentication.framework; sourceTree = SDKROOT; };
 		AC8F4375E7BB2B11E983FA70 /* PatientDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PatientDetailView.swift; sourceTree = "<group>"; };
 		B11F2912A861AC5236226736 /* CameraMaxResolutionPropertyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraMaxResolutionPropertyTests.swift; sourceTree = "<group>"; };
@@ -399,6 +403,7 @@
 				AAE51C5953A2EDEB530652A4 /* Assets.xcassets */,
 				31CC1434BB8F77795CD5CF3F /* Localizable.strings */,
 				ABFC9062B301E8AB85EE4583 /* WoundSegmentation.mlpackage */,
+				1F5DAED030782002005CB1DB /* WoundDetector.mlpackage */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -473,6 +478,7 @@
 				B3643D0A206447D9AA3B9C13 /* UserRolePropertyTests.swift */,
 				A65C9D40AFA26DD36B9C3E95 /* WoundDetectionPropertyTests.swift */,
 				514629B1180CBD97F5C46B15 /* WoundDetectionServiceTests.swift */,
+				1F5DAED230782002005CB1DB /* CoreMLTwoStageDetectionTests.swift */,
 				D4F5E47555A4ECD04A5AECCE /* WoundManagerTests.swift */,
 				9A01B118AF7F31F687868D9D /* WoundRecordCreationPropertyTests.swift */,
 				9AAFBDA137DEA3DD4B572623 /* WoundRecordDeletionPropertyTests.swift */,
@@ -688,6 +694,7 @@
 				559E5DBEE5314AFA2F843CA8 /* WoundManager.swift in Sources */,
 				0238DAAB3C0EFBA6A120277E /* WoundRecord+Extensions.swift in Sources */,
 				4E94DAEC98675E45F8E75D91 /* WoundSegmentation.mlpackage in Sources */,
+				1F5DAED130782002005CB1DB /* WoundDetector.mlpackage in Sources */,
 				1F5DAE9430782001005CB1DB /* ManualBoundaryTraceView.swift in Sources */,
 				1F5DAE9630782001005CB1DB /* WoundBoundaryOverlay.swift in Sources */,
 				1F5DAE9830782001005CB1DB /* CameraView.swift in Sources */,
@@ -755,6 +762,7 @@
 				CEC6855AB7A01D322EA8E795 /* UserRolePropertyTests.swift in Sources */,
 				11EE8CF6C366BB0D3A96FF0E /* WoundDetectionPropertyTests.swift in Sources */,
 				502791E87FFCD163F91E80B9 /* WoundDetectionServiceTests.swift in Sources */,
+				1F5DAED330782002005CB1DB /* CoreMLTwoStageDetectionTests.swift in Sources */,
 				909BA843479D0C2DEBEC5C16 /* WoundManagerTests.swift in Sources */,
 				F784771B4630C1272F930770 /* WoundRecordCreationPropertyTests.swift in Sources */,
 				F07E6C78DAFC9E09119FDD8B /* WoundRecordDeletionPropertyTests.swift in Sources */,
