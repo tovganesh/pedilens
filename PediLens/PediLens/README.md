@@ -38,9 +38,11 @@ PediLens/
    - Evaluates the full `512×512` frame, applies confidence filtering (`>= 0.35`) and Non-Maximum Suppression (`IoU <= 0.45`), and suppresses non-wound backgrounds (`noContoursFound` if no ulcer ROI is detected).
 2. **Stage 2 — Pixel-Accurate Boundary Tracing (`WoundSegmentation.mlpackage`, `19.07 MB`):**
    - `UnetPlusPlus` (**MIT**, `segmentation-models-pytorch`) with an `efficientnet-b2` encoder (**Apache-2.0**).
-   - Runs **only inside `2.8×` padded square crops** around each Stage-1 ROI (`384×384`), achieving `0.8790` Dice on held-out `fusc` DFU crops (`+10.2` points over full-frame inference), then extracts crack-walked polygons simplified via Douglas-Peucker.
+   - Runs **only inside `2.8×` padded square crops** around each Stage-1 ROI (`384×384`), then extracts crack-walked polygons simplified via Douglas-Peucker. If the traced wound runs off an interior crop edge, it retries with a crop twice as wide and drops the outline if still truncated.
+   - End-to-end on the held-out test split (full-image Dice, Stage-1 predicted boxes): `0.828` on `fusc` DFUs and `0.871` overall, versus `0.780` / `0.813` for the previous single-stage U-Net.
 3. **Graceful Fallbacks:**
-   - Single-model coarse+refine fallback if only `WoundSegmentation.mlmodelc` is bundled; heuristic CV fallback only if no CoreML models are present.
+   - If Stage 1 runs and finds no wound, the service reports `noContoursFound` (no full-frame fallback, so Stage 1 still rejects wound-free photos); the user can trace manually.
+   - Single-model coarse+refine fallback only if `WoundDetector` is missing or errors; heuristic CV fallback only if no CoreML models are present.
 
 ---
 
@@ -49,7 +51,7 @@ PediLens/
 The bundled CoreML models were trained locally on **2,208** wound image/mask pairs from:
 - **Wound Segmentation Images** (`leoscode`, Kaggle: https://www.kaggle.com/datasets/leoscode/wound-segmentation-images), comprising **FUSeg** (`fusc_*`, 658 DFU pairs — Wang et al., UW–Milwaukee / AZH), **Medetec Wound Database** (`medetec_*`, 374 pairs), and **WSNet** (`wsnet_*`, 1,176 pairs).
 
-All model architectures and training libraries use permissive licenses (`MIT`, `Apache-2.0`, `BSD-3-Clause`). See [`../ml_training/DATASET_ATTRIBUTION.md`](../ml_training/DATASET_ATTRIBUTION.md) and [`../ml_training/README.md`](../ml_training/README.md) for full citations, training instructions, and benchmark tables.
+All model architectures and training libraries use permissive licenses (`MIT`, `Apache-2.0`, `BSD-3-Clause`). The trained weights also inherit the training images' terms, which are **not yet confirmed** (notably Medetec and the Kaggle bundle); treat them as research/evaluation-only until cleared. See [`../ml_training/DATASET_ATTRIBUTION.md`](../ml_training/DATASET_ATTRIBUTION.md) and [`../ml_training/README.md`](../ml_training/README.md) for full citations, training instructions, and benchmark tables.
 
 ---
 

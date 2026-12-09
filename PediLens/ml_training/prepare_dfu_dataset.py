@@ -6,7 +6,12 @@ Fixes the alphabetical train/val split bug in the legacy TensorFlow pipeline
 (which put 100% of `fusc` diabetic foot ulcers into training and validated only
 on `wsnet`) and extracts tight bounding boxes from segmentation masks so both
 Stage-1 (DFU ROI detector) and Stage-2 (pixel-accurate boundary tracer) train
-and evaluate on the exact same leak-free splits.
+and evaluate on the same splits.
+
+The datasets have no patient IDs and contain many copies / re-shots of the same
+wound, so by default images are first grouped with `near_duplicates.py` and whole
+groups are assigned to a split (`--split-unit group`). `--split-unit image`
+reproduces the original per-image split used for the v2.0 models.
 
 Zero image duplication: references existing files under `wound_data/` in place.
 """
@@ -90,6 +95,7 @@ def build_manifest(
     test_ratio: float = 0.12,
     seed: int = 42,
     min_area_px: int = 16,
+    split_unit: str = "group",
 ) -> Dict:
     images_dir = data_dir / "images"
     masks_dir = data_dir / "masks"
@@ -157,44 +163,73 @@ def build_manifest(
     splits: Dict[str, List[Dict]] = {"train": [], "val": [], "test": []}
     summary: Dict[str, Dict[str, int]] = {}
 
-    for source, items in sorted(records_by_source.items()):
-        shuffled = items.copy()
-        rng.shuffle(shuffled)
+    if split_unit == "group":
+        from near_duplicates import connected_groups, similarity_adjacency
 
-        n = len(shuffled)
+        all_records = [r for items in records_by_source.values() for r in items]
+        group_ids = connected_groups(similarity_adjacency([r["image_path"] for r in all_records]))
+        for rec, gid in zip(all_records, group_ids):
+            rec["group"] = int(gid)
+    else:
+        for items in records_by_source.values():
+            for idx, rec in enumerate(items):
+                rec["group"] = f"{rec['source']}_{idx}"
+
+    # A group may span sources (the same photo appears in two collections); stratify it
+    # under the source contributing most of its images so it is assigned exactly once.
+    groups: Dict[object, List[Dict]] = defaultdict(list)
+    for items in records_by_source.values():
+        for rec in items:
+            groups[rec["group"]].append(rec)
+    groups_by_source: Dict[str, List[List[Dict]]] = defaultdict(list)
+    for members in groups.values():
+        sources = [m["source"] for m in members]
+        groups_by_source[max(sorted(set(sources)), key=sources.count)].append(members)
+
+    for source, source_groups in sorted(groups_by_source.items()):
+        source_groups.sort(key=lambda g: sorted(m["id"] for m in g))
+        rng.shuffle(source_groups)
+
+        n = sum(len(g) for g in source_groups)
         n_test = max(1, int(round(n * test_ratio))) if n >= 10 else 0
         n_val = max(1, int(round(n * val_ratio))) if n >= 5 else 0
+
         n_train = n - n_val - n_test
 
-        train_items = shuffled[:n_train]
-        val_items = shuffled[n_train : n_train + n_val]
-        test_items = shuffled[n_train + n_val :]
+        assigned: Dict[str, List[Dict]] = {"train": [], "val": [], "test": []}
+        for members in source_groups:
+            # Fill train, then val, then test (same order as the legacy per-image split);
+            # a group never straddles two splits
+            if len(assigned["train"]) < n_train:
+                target = "train"
+            elif len(assigned["val"]) < n_val:
+                target = "val"
+            else:
+                target = "test"
+            assigned[target].extend(members)
 
-        for item in train_items:
-            item["split"] = "train"
-            splits["train"].append(item)
-        for item in val_items:
-            item["split"] = "val"
-            splits["val"].append(item)
-        for item in test_items:
-            item["split"] = "test"
-            splits["test"].append(item)
+        for split_name, members in assigned.items():
+            for item in members:
+                item["split"] = split_name
+                splits[split_name].append(item)
 
+        items = [m for g in source_groups for m in g]
         non_empty = sum(1 for it in items if not it["is_negative"])
-        total_boxes = sum(len(it["boxes"]) for it in items)
         summary[source] = {
             "total": n,
-            "train": len(train_items),
-            "val": len(val_items),
-            "test": len(test_items),
+            "groups": len(source_groups),
+            "train": len(assigned["train"]),
+            "val": len(assigned["val"]),
+            "test": len(assigned["test"]),
             "with_wound": non_empty,
             "empty_mask": n - non_empty,
-            "total_boxes": total_boxes,
+            "total_boxes": sum(len(it["boxes"]) for it in items),
         }
 
     manifest = {
-        "version": "1.0",
+        "version": "1.1",
         "seed": seed,
+        "split_unit": split_unit,
         "val_ratio": val_ratio,
         "test_ratio": test_ratio,
         "summary_by_source": summary,
@@ -218,6 +253,12 @@ def main() -> None:
     parser.add_argument("--test-ratio", type=float, default=0.12)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--min-area-px", type=int, default=16)
+    parser.add_argument(
+        "--split-unit",
+        choices=("group", "image"),
+        default="group",
+        help="'group' keeps copies/re-shots of the same wound in one split; 'image' is the legacy per-image split",
+    )
     args = parser.parse_args()
 
     manifest = build_manifest(
@@ -227,6 +268,7 @@ def main() -> None:
         test_ratio=args.test_ratio,
         seed=args.seed,
         min_area_px=args.min_area_px,
+        split_unit=args.split_unit,
     )
 
     print("Stratified DFU Dataset Summary:")
@@ -234,7 +276,7 @@ def main() -> None:
         print(
             f"  {source:10s} | total={stats['total']:4d} "
             f"(train={stats['train']:4d}, val={stats['val']:3d}, test={stats['test']:3d}) "
-            f"| boxes={stats['total_boxes']:4d} | empty={stats['empty_mask']:2d}"
+            f"| groups={stats['groups']:4d} | boxes={stats['total_boxes']:4d} | empty={stats['empty_mask']:2d}"
         )
     print(f"\nSaved manifest to {args.output.resolve()}")
 

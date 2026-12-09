@@ -297,6 +297,13 @@ def export_segmenter_coreml(
     return total_bytes / (1024 * 1024)
 
 
+def seed_everything(seed: int) -> None:
+    """Seed Python, NumPy and PyTorch RNGs so runs are repeatable (MPS kernels may still be nondeterministic)."""
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Train Stage-2 Pixel-Accurate Wound Segmenter.")
     parser.add_argument("--manifest", type=Path, default=Path("dfu_dataset_manifest.json"))
@@ -309,7 +316,9 @@ def main() -> None:
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--export-only", action="store_true")
     parser.add_argument("--no-ram-cache", action="store_true")
+    parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
+    seed_everything(args.seed)
 
     device = get_device()
     print(f"Stage-2 Segmenter training on device: {device}")
@@ -361,7 +370,14 @@ def main() -> None:
         scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
             optimizer, T_max=args.epochs, eta_min=1e-5
         )
+        # Keep earlier runs' history when resuming so the file reflects every epoch that
+        # produced the saved checkpoint, tagged by run number.
+        history_path = args.output_dir / "segmenter_history.json"
         history = []
+        if args.resume and history_path.exists():
+            with open(history_path) as f:
+                history = json.load(f)
+        run_id = 1 + max((h.get("run", 1) for h in history), default=0)
 
         for epoch in range(1, args.epochs + 1):
             t0 = time.time()
@@ -398,6 +414,8 @@ def main() -> None:
             )
             history.append(
                 {
+                    "run": run_id,
+                    "seed": args.seed,
                     "epoch": epoch,
                     "train_loss": running_loss / max(1, steps),
                     "val_roi": roi_m,
@@ -409,7 +427,7 @@ def main() -> None:
                 torch.save(wrapper.state_dict(), ckpt_path)
                 print(f"  -> Saved new best checkpoint (composite={best_score:.4f})")
 
-        with open(args.output_dir / "segmenter_history.json", "w") as f:
+        with open(history_path, "w") as f:
             json.dump(history, f, indent=2)
 
     if ckpt_path.exists():

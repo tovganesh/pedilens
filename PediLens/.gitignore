@@ -170,6 +170,9 @@ ml_training/.venv/
 ml_training/__pycache__/
 ml_training/runs/
 ml_training/yolo_dfu_data/
-ml_training/dfu_dataset_manifest.json
+# Manifests hold absolute local paths; regenerate with prepare_dfu_dataset.py
+ml_training/dfu_dataset_manifest*.json
+# Exported models are deployed to PediLens/Resources/ (the only tracked copy)
+ml_training/models/*.mlpackage/
 *.pt
 *.pth

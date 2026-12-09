@@ -1,6 +1,6 @@
 # Dataset, Model, and Open-Source Attribution
 
-This document provides complete attribution and license documentation for all datasets, pretrained model backbones, architectures, and training libraries used in PediLens's permissive two-stage wound detection and boundary tracing pipeline.
+This document provides complete attribution and license documentation for all datasets, pretrained model backbones, architectures, and training libraries used in PediLens's two-stage wound detection and boundary tracing pipeline.
 
 ---
 
@@ -12,7 +12,7 @@ This document provides complete attribution and license documentation for all da
 - **Platform:** Kaggle
 - **URL:** https://www.kaggle.com/datasets/leoscode/wound-segmentation-images
 - **Local Subset (`ml_training/wound_data/`):** 2,208 matched 512×512 image/mask pairs (`658` DFU + `374` Medetec + `1,176` WSNet)
-- **License:** Check the Kaggle dataset page for current terms and conditions.
+- **License:** Not recorded in this repository — **unconfirmed** (check the Kaggle dataset page). The bundle redistributes third-party images, so the upstream terms below also apply.
 
 **Citation:**
 ```text
@@ -27,14 +27,18 @@ Kaggle. https://www.kaggle.com/datasets/leoscode/wound-segmentation-images
    - **Attribution:** Wang, C., Anisuzzaman, D. M., Williamson, V., Dhar, M. K., Rostami, B., Niezgoda, J., Gopalakrishnan, S., & Yu, Z. (2020/2022), *Fully automatic wound segmentation with deep convolutional neural networks* / *MICCAI Foot Ulcer Segmentation (FUSeg) Challenge*, University of Wisconsin–Milwaukee & Advancing the Zenith of Healthcare (AZH) Wound and Vascular Center.
 2. **Medetec Medical Wound Database (`medetec_*`, 374 samples)**
    - **Attribution:** Thomas, S. / Medetec Wound Database (`http://www.medetec.co.uk/`). Used for chronic wound morphology diversity.
+   - **License:** Images carry a Medetec copyright notice; permission for commercial reuse or for distributing derived model weights is **not established**.
 3. **WSNet / WoundSeg (`wsnet_*`, 1,176 samples)**
-   - **Attribution:** Open wound segmentation image collection distributed within the curated benchmark set.
+   - **Attribution:** Wound segmentation image collection distributed within the curated Kaggle bundle.
+   - **License:** Original source and license **unverified**.
 
 ---
 
-## 2. Permissive Open-Source Model & Architecture Attributions
+## 2. Open-Source Model & Architecture Attributions
 
-PediLens's two-stage CoreML pipeline is intentionally built **exclusively with permissive open-source licenses (MIT, Apache-2.0, BSD-3-Clause)** and avoids copyleft (`AGPL-3.0`) model dependencies.
+The two-stage pipeline's **code, architectures and pretrained backbones** use only permissive licenses (MIT, Apache-2.0, BSD-3-Clause) and avoid copyleft (`AGPL-3.0`) dependencies.
+
+> **Trained weights:** the shipped `.mlpackage` weights are derived from the datasets in Section 1, whose licenses are not all confirmed. Permissive code licenses do **not** make the weights permissively licensed. Treat them as research/evaluation-only until the dataset terms are cleared.
 
 ### Stage 1: DFU & Wound ROI Detector (`WoundDetector.mlpackage`)
 - **Backbone:** `resnet18d` pretrained on ImageNet-1K via **`timm` (`pytorch-image-models`)**
@@ -88,7 +92,7 @@ PyTorch (BSD-3-Clause), and Apple coremltools (BSD-3-Clause).
 ```
 
 ### Compliance Reminders
-1. **Dataset Terms:** Verify the Kaggle dataset page and upstream academic dataset terms (`FUSeg`, `Medetec`) before clinical or commercial redistribution.
+1. **Dataset Terms (blocking for commercial release):** Obtain written confirmation of terms for the Kaggle bundle, `FUSeg`, `Medetec` and `WSNet` before clinical or commercial distribution of the trained weights, or retrain on data with confirmed terms.
 2. **Privacy (HIPAA/GDPR):** Never add un-anonymized patient capture photos to `ml_training/wound_data/` without explicit informed consent and full de-identification.
 3. **Clinical Disclaimer:** Automated wound boundaries are decision-support aids and must always be verified/adjusted by a clinician before clinical measurement.
 

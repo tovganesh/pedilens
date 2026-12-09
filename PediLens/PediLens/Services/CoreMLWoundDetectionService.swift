@@ -146,7 +146,7 @@ class CoreMLWoundDetectionService: WoundDetectionServiceProtocol {
                     }
                 }
 
-                boundaries = deduplicateBoundaries(boundaries, iouThreshold: 0.65)
+                boundaries = WoundDetectionGeometry.deduplicate(boundaries, iouThreshold: 0.65)
                 guard !boundaries.isEmpty else {
                     throw WoundDetectionError.noContoursFound
                 }
@@ -170,14 +170,17 @@ class CoreMLWoundDetectionService: WoundDetectionServiceProtocol {
                 print("⏱️ Two-stage CoreML DFU detection completed in \(String(format: "%.3f", executionTime))s, found \(boundaries.count) wound(s)")
                 return boundaries
             } catch WoundDetectionError.noContoursFound {
-                // Stage 1 / Stage 2 ran cleanly and found no wound; do not fabricate one via heuristic
+                // Stage 1/2 ran cleanly and found no wound. Don't fall back to full-frame
+                // segmentation: that would bypass Stage 1's rejection of healthy skin, and
+                // end-to-end evaluation (ml_training/evaluate_pipeline.py) showed it recovers
+                // only ~0.4% of test images. The user can trace the wound manually.
                 throw WoundDetectionError.noContoursFound
             } catch {
                 print("⚠️ Two-stage CoreML pipeline failed: \(error.localizedDescription), trying single-stage fallback")
             }
         }
 
-        // Single-Model Fallback: Coarse full-frame segmentation + 3x ROI refinement
+        // Single-Model Fallback (detector missing or failed): full-frame segmentation + 2.8x ROI refinement
         if let model = woundModel {
             do {
                 let output = try await performVisionRequest(cgImage: cgImage, model: model)
@@ -222,20 +225,16 @@ class CoreMLWoundDetectionService: WoundDetectionServiceProtocol {
         detectorModel: VNCoreMLModel
     ) async throws -> [DetectedROI] {
         let multiArray = try await performDetectorVisionRequest(cgImage: cgImage, model: detectorModel)
-        let rawProposals = try parseDetectorMultiArray(multiArray)
+        let proposals = try WoundDetectionGeometry.parseDetectorOutput(
+            multiArray,
+            confidenceThreshold: detectorConfidenceThreshold
+        )
 
-        // Filter by confidence and minimal valid box dimensions
-        let filtered = rawProposals.filter { proposal in
-            proposal.confidence >= detectorConfidenceThreshold &&
-            proposal.normalizedRect.width >= 0.01 &&
-            proposal.normalizedRect.height >= 0.01
-        }
-
-        guard !filtered.isEmpty else {
+        guard !proposals.isEmpty else {
             throw WoundDetectionError.noContoursFound
         }
 
-        let kept = nonMaximumSuppression(filtered, iouThreshold: detectorNmsIoUThreshold)
+        let kept = WoundDetectionGeometry.nonMaximumSuppression(proposals, iouThreshold: detectorNmsIoUThreshold)
             .prefix(maxDetectedWounds)
 
         return kept.map { proposal in
@@ -248,11 +247,6 @@ class CoreMLWoundDetectionService: WoundDetectionServiceProtocol {
             )
             return DetectedROI(rect: rectInPoints, confidence: proposal.confidence)
         }
-    }
-
-    private struct NormalizedProposal {
-        let normalizedRect: CGRect  // Normalized top-left [0, 1] coordinates
-        let confidence: Float
     }
 
     private func performDetectorVisionRequest(cgImage: CGImage, model: VNCoreMLModel) async throws -> MLMultiArray {
@@ -281,131 +275,6 @@ class CoreMLWoundDetectionService: WoundDetectionServiceProtocol {
         }
     }
 
-    /// Parses [1, N, 5] or [N, 5] tensor -> NormalizedProposal list ([cx, cy, w, h, score]).
-    private func parseDetectorMultiArray(_ array: MLMultiArray) throws -> [NormalizedProposal] {
-        let shape = array.shape.map { $0.intValue }
-        let strides = array.strides.map { $0.intValue }
-
-        let rowDimIdx: Int
-        let featDimIdx: Int
-        let baseOffset = 0
-
-        if shape.count == 3 && shape[0] == 1 && shape[2] == 5 {
-            rowDimIdx = 1
-            featDimIdx = 2
-        } else if shape.count == 2 && shape[1] == 5 {
-            rowDimIdx = 0
-            featDimIdx = 1
-        } else {
-            print("❌ Unexpected detector output shape: \(shape)")
-            throw WoundDetectionError.detectionFailed
-        }
-
-        let count = shape[rowDimIdx]
-        let rowStride = strides[rowDimIdx]
-        let featStride = strides[featDimIdx]
-
-        let readValue: (Int, Int) -> Float
-        switch array.dataType {
-        case .float32:
-            let ptr = array.dataPointer.assumingMemoryBound(to: Float32.self)
-            readValue = { row, col in ptr[baseOffset + row * rowStride + col * featStride] }
-        case .float16:
-            let ptr = array.dataPointer.assumingMemoryBound(to: UInt16.self)
-            readValue = { row, col in
-                Self.float16BitsToFloat(ptr[baseOffset + row * rowStride + col * featStride])
-            }
-        case .double:
-            let ptr = array.dataPointer.assumingMemoryBound(to: Double.self)
-            readValue = { row, col in Float(ptr[baseOffset + row * rowStride + col * featStride]) }
-        default:
-            readValue = { row, col in
-                var idx = [NSNumber](repeating: 0, count: shape.count)
-                idx[rowDimIdx] = NSNumber(value: row)
-                idx[featDimIdx] = NSNumber(value: col)
-                return array[idx].floatValue
-            }
-        }
-
-        var proposals: [NormalizedProposal] = []
-        proposals.reserveCapacity(64)
-
-        for row in 0..<count {
-            let score = readValue(row, 4)
-            guard score >= detectorConfidenceThreshold else { continue }
-
-            let cx = CGFloat(readValue(row, 0))
-            let cy = CGFloat(readValue(row, 1))
-            let w = CGFloat(readValue(row, 2))
-            let h = CGFloat(readValue(row, 3))
-
-            let x1 = max(0.0, min(1.0, cx - 0.5 * w))
-            let y1 = max(0.0, min(1.0, cy - 0.5 * h))
-            let x2 = max(0.0, min(1.0, cx + 0.5 * w))
-            let y2 = max(0.0, min(1.0, cy + 0.5 * h))
-
-            let rect = CGRect(x: x1, y: y1, width: max(0.0, x2 - x1), height: max(0.0, y2 - y1))
-            proposals.append(NormalizedProposal(normalizedRect: rect, confidence: score))
-        }
-
-        return proposals
-    }
-
-    private static func float16BitsToFloat(_ bits: UInt16) -> Float {
-        let sign = UInt32(bits & 0x8000) << 16
-        let exp = UInt32(bits & 0x7C00) >> 10
-        let mant = UInt32(bits & 0x03FF)
-
-        let floatBits: UInt32
-        if exp == 0 {
-            if mant == 0 {
-                floatBits = sign
-            } else {
-                // Subnormal
-                var m = mant
-                var e: UInt32 = 127 - 15 + 1
-                while (m & 0x0400) == 0 {
-                    m <<= 1
-                    e -= 1
-                }
-                m &= 0x03FF
-                floatBits = sign | (e << 23) | (m << 13)
-            }
-        } else if exp == 0x1F {
-            floatBits = sign | 0x7F800000 | (mant << 13)
-        } else {
-            floatBits = sign | ((exp + (127 - 15)) << 23) | (mant << 13)
-        }
-        return Float(bitPattern: floatBits)
-    }
-
-    private func nonMaximumSuppression(
-        _ proposals: [NormalizedProposal],
-        iouThreshold: Float
-    ) -> [NormalizedProposal] {
-        let sorted = proposals.sorted { $0.confidence > $1.confidence }
-        var kept: [NormalizedProposal] = []
-
-        for candidate in sorted {
-            let suppresses = kept.contains { existing in
-                rectIoU(existing.normalizedRect, candidate.normalizedRect) > CGFloat(iouThreshold)
-            }
-            if !suppresses {
-                kept.append(candidate)
-            }
-        }
-        return kept
-    }
-
-    private func rectIoU(_ a: CGRect, _ b: CGRect) -> CGFloat {
-        let intersection = a.intersection(b)
-        guard !intersection.isNull, !intersection.isEmpty else { return 0.0 }
-        let interArea = intersection.width * intersection.height
-        let unionArea = a.width * a.height + b.width * b.height - interArea
-        guard unionArea > 0 else { return 0.0 }
-        return interArea / unionArea
-    }
-
     // MARK: - Stage 2: ROI Pixel-Accurate Segmentation
 
     private func segmentWoundInROI(
@@ -417,17 +286,64 @@ class CoreMLWoundDetectionService: WoundDetectionServiceProtocol {
     ) async -> WoundBoundary? {
         guard imageSize.width > 0, imageSize.height > 0 else { return nil }
 
+        // If the traced wound runs off an interior crop edge, Stage 1 under-sized the box and the
+        // outline (and therefore the area) would be silently truncated. Retry once with a crop
+        // twice as wide; if it is still truncated, drop it rather than report a clipped wound.
+        var margin = refinementCropMargin
+        for attempt in 0..<2 {
+            guard let result = await segmentROICrop(
+                roi, cgImage: cgImage, imageSize: imageSize, cropMargin: margin, model: model
+            ) else {
+                return nil
+            }
+            if !result.isTruncated {
+                return makeTwoStageBoundary(
+                    points: result.points,
+                    roiConfidence: roi.confidence,
+                    maskConfidence: result.confidence,
+                    woundIndex: woundIndex
+                )
+            }
+            if result.cropCoversFullDimension || attempt == 1 {
+                print("⚠️ Discarding ROI outline: wound extends past the largest available crop")
+                return nil
+            }
+            margin *= 2
+        }
+        return nil
+    }
+
+    private struct ROICropResult {
+        let points: [CGPoint]
+        let confidence: Float
+        let isTruncated: Bool
+        let cropCoversFullDimension: Bool
+    }
+
+    private func segmentROICrop(
+        _ roi: DetectedROI,
+        cgImage: CGImage,
+        imageSize: CGSize,
+        cropMargin: CGFloat,
+        model: VNCoreMLModel
+    ) async -> ROICropResult? {
         let pixelsPerPoint = CGFloat(cgImage.width) / imageSize.width
         let imageWidth = CGFloat(cgImage.width)
         let imageHeight = CGFloat(cgImage.height)
-        let minImageDim = min(imageWidth, imageHeight)
 
         // Square crop scaled around the Stage-1 DFU box, clamped cleanly to image bounds
-        let rawSide = max(roi.rect.width, roi.rect.height) * refinementCropMargin * pixelsPerPoint
-        let side = min(minImageDim, max(48.0, rawSide.rounded(.up)))
-        let originX = min(max(0.0, roi.rect.midX * pixelsPerPoint - side / 2.0), imageWidth - side).rounded(.down)
-        let originY = min(max(0.0, roi.rect.midY * pixelsPerPoint - side / 2.0), imageHeight - side).rounded(.down)
-        let cropRect = CGRect(x: originX, y: originY, width: side, height: side)
+        let roiPixels = CGRect(
+            x: roi.rect.minX * pixelsPerPoint,
+            y: roi.rect.minY * pixelsPerPoint,
+            width: roi.rect.width * pixelsPerPoint,
+            height: roi.rect.height * pixelsPerPoint
+        )
+        let cropRect = WoundDetectionGeometry.squareCropRect(
+            around: roiPixels,
+            margin: cropMargin,
+            imageWidth: imageWidth,
+            imageHeight: imageHeight
+        )
 
         guard let crop = cgImage.cropping(to: cropRect),
               let output = try? await performVisionRequest(cgImage: crop, model: model),
@@ -465,6 +381,15 @@ class CoreMLWoundDetectionService: WoundDetectionServiceProtocol {
             return nil
         }
 
+        let isTruncated = WoundDetectionGeometry.touchesInteriorCropEdge(
+            pixels: bestComponent.pixels,
+            maskWidth: maskWidth,
+            maskHeight: maskHeight,
+            cropRect: cropRect,
+            imageWidth: imageWidth,
+            imageHeight: imageHeight
+        )
+
         let rawContour = extractContour(for: bestComponent)
         guard rawContour.count >= 3 else { return nil }
 
@@ -476,34 +401,31 @@ class CoreMLWoundDetectionService: WoundDetectionServiceProtocol {
         }
         guard simplified.count >= 3 else { return nil }
 
-        let bbox = calculateBoundingBox(for: simplified)
-        let blendedConfidence = min(0.99, max(0.0, 0.4 * roi.confidence + 0.6 * output.averageConfidence))
-        let colorHex = AnnotatedWound.colorPalette[woundIndex % AnnotatedWound.colorPalette.count]
-
-        return WoundBoundary(
-            id: UUID(),
-            woundNumber: woundIndex + 1,
+        return ROICropResult(
             points: simplified,
-            confidence: blendedConfidence,
-            boundingBox: bbox,
-            detectionMethod: .automatic(modelVersion: "CoreML-2Stage-2.0"),
-            label: "Wound #\(woundIndex + 1)",
-            colorHex: colorHex
+            confidence: output.meanProbability(of: bestComponent.pixels),
+            isTruncated: isTruncated,
+            cropCoversFullDimension: cropRect.width >= min(imageWidth, imageHeight)
         )
     }
 
-    private func deduplicateBoundaries(_ boundaries: [WoundBoundary], iouThreshold: CGFloat) -> [WoundBoundary] {
-        let sorted = boundaries.sorted { $0.confidence > $1.confidence }
-        var kept: [WoundBoundary] = []
-        for candidate in sorted {
-            let overlaps = kept.contains { existing in
-                rectIoU(existing.boundingBox, candidate.boundingBox) > iouThreshold
-            }
-            if !overlaps {
-                kept.append(candidate)
-            }
-        }
-        return kept
+    private func makeTwoStageBoundary(
+        points: [CGPoint],
+        roiConfidence: Float,
+        maskConfidence: Float,
+        woundIndex: Int
+    ) -> WoundBoundary {
+        let blendedConfidence = min(0.99, max(0.0, 0.4 * roiConfidence + 0.6 * maskConfidence))
+        return WoundBoundary(
+            id: UUID(),
+            woundNumber: woundIndex + 1,
+            points: points,
+            confidence: blendedConfidence,
+            boundingBox: calculateBoundingBox(for: points),
+            detectionMethod: .automatic(modelVersion: "CoreML-2Stage-2.0"),
+            label: "Wound #\(woundIndex + 1)",
+            colorHex: AnnotatedWound.colorPalette[woundIndex % AnnotatedWound.colorPalette.count]
+        )
     }
 
     // MARK: - Single-Stage Segmentation Processing & Refinement (Legacy Fallback)
@@ -549,9 +471,9 @@ class CoreMLWoundDetectionService: WoundDetectionServiceProtocol {
                 id: UUID(),
                 woundNumber: boundaries.count + 1,
                 points: simplified,
-                confidence: output.averageConfidence,
+                confidence: output.meanProbability(of: component.pixels),
                 boundingBox: boundingBox,
-                detectionMethod: .automatic(modelVersion: "CoreML-1.0"),
+                detectionMethod: .automatic(modelVersion: "CoreML-FullFrame-2.0"),
                 label: "Wound #\(boundaries.count + 1)",
                 colorHex: colorHex
             )
@@ -651,7 +573,7 @@ class CoreMLWoundDetectionService: WoundDetectionServiceProtocol {
             id: boundary.id,
             woundNumber: boundary.woundNumber,
             points: points,
-            confidence: output.averageConfidence,
+            confidence: output.meanProbability(of: component.pixels),
             boundingBox: calculateBoundingBox(for: points),
             detectionMethod: boundary.detectionMethod,
             label: boundary.label,
@@ -1000,27 +922,34 @@ class CoreMLWoundDetectionService: WoundDetectionServiceProtocol {
 
     private struct ModelSegmentationOutput {
         let mask: [[Bool]]
-        let averageConfidence: Float
+        /// Row-major per-pixel wound probabilities, kept so confidence can be scored per component
+        let probabilities: [Float]
+        let width: Int
+
+        /// Mean wound probability over a component's pixels (not the whole mask), so a confident
+        /// neighbouring wound cannot inflate the confidence of a faint one.
+        func meanProbability(of pixels: [CGPoint]) -> Float {
+            guard !pixels.isEmpty else { return 0 }
+            let sum = pixels.reduce(Float(0)) { $0 + probabilities[Int($1.y) * width + Int($1.x)] }
+            return sum / Float(pixels.count)
+        }
     }
 
     private func buildSegmentationOutput(width: Int, height: Int, probability: (Int, Int) -> Float) -> ModelSegmentationOutput {
         var mask = Array(repeating: Array(repeating: false, count: width), count: height)
-        var sum: Float = 0.0
-        var woundPixelCount = 0
+        var probabilities = [Float](repeating: 0, count: width * height)
 
         for y in 0..<height {
             for x in 0..<width {
                 let p = probability(x, y)
+                probabilities[y * width + x] = p
                 if p >= segmentationThreshold {
                     mask[y][x] = true
-                    sum += p
-                    woundPixelCount += 1
                 }
             }
         }
 
-        let avgConf = woundPixelCount > 0 ? (sum / Float(woundPixelCount)) : 0.0
-        return ModelSegmentationOutput(mask: mask, averageConfidence: avgConf)
+        return ModelSegmentationOutput(mask: mask, probabilities: probabilities, width: width)
     }
 
     /// Reads a segmentation probability map from a MultiArray output.
@@ -1048,7 +977,7 @@ class CoreMLWoundDetectionService: WoundDetectionServiceProtocol {
         case .float16:
             let pointer = multiArray.dataPointer.assumingMemoryBound(to: UInt16.self)
             return buildSegmentationOutput(width: width, height: height) { x, y in
-                Self.float16BitsToFloat(pointer[y * strideY + x * strideX])
+                WoundDetectionGeometry.float16BitsToFloat(pointer[y * strideY + x * strideX])
             }
         case .double:
             let pointer = multiArray.dataPointer.assumingMemoryBound(to: Double.self)
@@ -1089,6 +1018,197 @@ class CoreMLWoundDetectionService: WoundDetectionServiceProtocol {
         default:
             print("❌ Unsupported segmentation pixel format: \(CVPixelBufferGetPixelFormatType(pixelBuffer))")
             throw WoundDetectionError.detectionFailed
+        }
+    }
+}
+
+// MARK: - Pure Detection Geometry (unit-testable)
+
+/// Stateless helpers for the two-stage pipeline: detector tensor decoding, NMS, crop placement
+/// and truncation checks. Kept free of Vision/CoreML model state so they can be unit tested.
+enum WoundDetectionGeometry {
+
+    struct DetectorProposal: Equatable {
+        /// Normalized top-left [0, 1] coordinates
+        let normalizedRect: CGRect
+        let confidence: Float
+    }
+
+    /// Smallest normalized box side accepted from Stage 1 (filters degenerate slivers)
+    static let minimumNormalizedBoxSide: CGFloat = 0.01
+
+    /// Smallest crop side in pixels handed to Stage 2
+    static let minimumCropSide: CGFloat = 48
+
+    /// Decodes a `[1, N, 5]` or `[N, 5]` detector tensor of `[cx, cy, w, h, score]` rows into
+    /// clamped, normalized proposals at or above `confidenceThreshold`.
+    static func parseDetectorOutput(_ array: MLMultiArray, confidenceThreshold: Float) throws -> [DetectorProposal] {
+        let shape = array.shape.map { $0.intValue }
+        let strides = array.strides.map { $0.intValue }
+
+        let rowDimIdx: Int
+        let featDimIdx: Int
+        if shape.count == 3 && shape[0] == 1 && shape[2] == 5 {
+            rowDimIdx = 1
+            featDimIdx = 2
+        } else if shape.count == 2 && shape[1] == 5 {
+            rowDimIdx = 0
+            featDimIdx = 1
+        } else {
+            print("❌ Unexpected detector output shape: \(shape)")
+            throw WoundDetectionError.detectionFailed
+        }
+
+        let count = shape[rowDimIdx]
+        let rowStride = strides[rowDimIdx]
+        let featStride = strides[featDimIdx]
+
+        let readValue: (Int, Int) -> Float
+        switch array.dataType {
+        case .float32:
+            let ptr = array.dataPointer.assumingMemoryBound(to: Float32.self)
+            readValue = { row, col in ptr[row * rowStride + col * featStride] }
+        case .float16:
+            let ptr = array.dataPointer.assumingMemoryBound(to: UInt16.self)
+            readValue = { row, col in float16BitsToFloat(ptr[row * rowStride + col * featStride]) }
+        case .double:
+            let ptr = array.dataPointer.assumingMemoryBound(to: Double.self)
+            readValue = { row, col in Float(ptr[row * rowStride + col * featStride]) }
+        default:
+            readValue = { row, col in
+                var idx = [NSNumber](repeating: 0, count: shape.count)
+                idx[rowDimIdx] = NSNumber(value: row)
+                idx[featDimIdx] = NSNumber(value: col)
+                return array[idx].floatValue
+            }
+        }
+
+        var proposals: [DetectorProposal] = []
+        for row in 0..<count {
+            let score = readValue(row, 4)
+            guard score >= confidenceThreshold else { continue }
+
+            let cx = CGFloat(readValue(row, 0))
+            let cy = CGFloat(readValue(row, 1))
+            let w = CGFloat(readValue(row, 2))
+            let h = CGFloat(readValue(row, 3))
+
+            let x1 = max(0.0, min(1.0, cx - 0.5 * w))
+            let y1 = max(0.0, min(1.0, cy - 0.5 * h))
+            let x2 = max(0.0, min(1.0, cx + 0.5 * w))
+            let y2 = max(0.0, min(1.0, cy + 0.5 * h))
+
+            let rect = CGRect(x: x1, y: y1, width: x2 - x1, height: y2 - y1)
+            guard rect.width >= minimumNormalizedBoxSide, rect.height >= minimumNormalizedBoxSide else { continue }
+            proposals.append(DetectorProposal(normalizedRect: rect, confidence: score))
+        }
+        return proposals
+    }
+
+    /// IEEE 754 half -> single conversion. Hand-rolled because `Float16` is unavailable when
+    /// building for x86_64 simulators.
+    static func float16BitsToFloat(_ bits: UInt16) -> Float {
+        let sign = UInt32(bits & 0x8000) << 16
+        let exp = UInt32(bits & 0x7C00) >> 10
+        let mant = UInt32(bits & 0x03FF)
+
+        let floatBits: UInt32
+        if exp == 0 {
+            if mant == 0 {
+                floatBits = sign
+            } else {
+                // Subnormal: renormalize the mantissa
+                var m = mant
+                var e: UInt32 = 127 - 15 + 1
+                while (m & 0x0400) == 0 {
+                    m <<= 1
+                    e -= 1
+                }
+                m &= 0x03FF
+                floatBits = sign | (e << 23) | (m << 13)
+            }
+        } else if exp == 0x1F {
+            floatBits = sign | 0x7F800000 | (mant << 13)
+        } else {
+            floatBits = sign | ((exp + (127 - 15)) << 23) | (mant << 13)
+        }
+        return Float(bitPattern: floatBits)
+    }
+
+    /// Greedy NMS, highest score first.
+    static func nonMaximumSuppression(_ proposals: [DetectorProposal], iouThreshold: Float) -> [DetectorProposal] {
+        let sorted = proposals.sorted { $0.confidence > $1.confidence }
+        var kept: [DetectorProposal] = []
+        for candidate in sorted {
+            let suppressed = kept.contains { existing in
+                rectIoU(existing.normalizedRect, candidate.normalizedRect) > CGFloat(iouThreshold)
+            }
+            if !suppressed {
+                kept.append(candidate)
+            }
+        }
+        return kept
+    }
+
+    static func rectIoU(_ a: CGRect, _ b: CGRect) -> CGFloat {
+        let intersection = a.intersection(b)
+        guard !intersection.isNull, !intersection.isEmpty else { return 0.0 }
+        let interArea = intersection.width * intersection.height
+        let unionArea = a.width * a.height + b.width * b.height - interArea
+        guard unionArea > 0 else { return 0.0 }
+        return interArea / unionArea
+    }
+
+    /// Drops boundaries whose bounding boxes overlap a more confident one above `iouThreshold`.
+    static func deduplicate(_ boundaries: [WoundBoundary], iouThreshold: CGFloat) -> [WoundBoundary] {
+        let sorted = boundaries.sorted { $0.confidence > $1.confidence }
+        var kept: [WoundBoundary] = []
+        for candidate in sorted {
+            let overlaps = kept.contains { existing in
+                rectIoU(existing.boundingBox, candidate.boundingBox) > iouThreshold
+            }
+            if !overlaps {
+                kept.append(candidate)
+            }
+        }
+        return kept
+    }
+
+    /// Square, pixel-aligned crop of side `margin × max(w, h)` centred on `box` (all in pixels),
+    /// shifted (not shrunk) to stay inside the image and capped at the image's shorter side.
+    static func squareCropRect(around box: CGRect, margin: CGFloat, imageWidth: CGFloat, imageHeight: CGFloat) -> CGRect {
+        let rawSide = (max(box.width, box.height) * margin).rounded(.up)
+        let side = min(min(imageWidth, imageHeight), max(minimumCropSide, rawSide))
+        let originX = min(max(0.0, box.midX - side / 2.0), imageWidth - side).rounded(.down)
+        let originY = min(max(0.0, box.midY - side / 2.0), imageHeight - side).rounded(.down)
+        return CGRect(x: originX, y: originY, width: side, height: side)
+    }
+
+    /// True when mask pixels reach a crop edge that lies inside the image, meaning the wound
+    /// continues beyond the crop. Crop edges that coincide with the image border don't count.
+    static func touchesInteriorCropEdge(
+        pixels: [CGPoint],
+        maskWidth: Int,
+        maskHeight: Int,
+        cropRect: CGRect,
+        imageWidth: CGFloat,
+        imageHeight: CGFloat,
+        margin: Int = 1
+    ) -> Bool {
+        guard !pixels.isEmpty else { return false }
+        let leftInterior = cropRect.minX > 0
+        let topInterior = cropRect.minY > 0
+        let rightInterior = cropRect.maxX < imageWidth
+        let bottomInterior = cropRect.maxY < imageHeight
+
+        let lo = CGFloat(margin)
+        let hiX = CGFloat(maskWidth - 1 - margin)
+        let hiY = CGFloat(maskHeight - 1 - margin)
+        return pixels.contains { p in
+            (leftInterior && p.x < lo) ||
+            (topInterior && p.y < lo) ||
+            (rightInterior && p.x > hiX) ||
+            (bottomInterior && p.y > hiY)
         }
     }
 }
